@@ -219,8 +219,8 @@ def process_epc(raw_epc):
             result = {"epc": epc, "status": "sold"}
         elif product["stock"] <= 0:
             result = {"epc": epc, "status": "out_of_stock"}
-        elif epc in removed_tags:
-            result = {"epc": epc, "status": "removed"}
+        # elif epc in removed_tags:
+        #     result = {"epc": epc, "status": "removed"}
         elif epc in scanned_tags:
             result = {"epc": epc, "status": "duplicate"}
         else:
