@@ -50,6 +50,41 @@ def _json_error(message, status=400, code=None):
         body["code"] = code
     return jsonify(body), status
 
+
+def _reporting_period():
+    """Return validated inclusive ISO date filters from the current request."""
+    dates = []
+    for key in ("start_date", "end_date"):
+        value = request.args.get(key, "").strip()
+        if not value:
+            dates.append(None)
+            continue
+        try:
+            parsed_date = datetime.strptime(value, "%Y-%m-%d")
+        except ValueError:
+            return None, _json_error("Dates must use YYYY-MM-DD format.", 400, "invalid_date")
+        if parsed_date.strftime("%Y-%m-%d") != value:
+            return None, _json_error("Dates must use YYYY-MM-DD format.", 400, "invalid_date")
+        dates.append(value)
+
+    start_date, end_date = dates
+    if start_date and end_date and start_date > end_date:
+        return None, _json_error("The start date must be on or before the end date.", 400, "invalid_date_range")
+    return (start_date, end_date), None
+
+
+def _period_conditions(start_date, end_date, column):
+    conditions = []
+    parameters = []
+    if start_date:
+        conditions.append(f"date({column}) >= ?")
+        parameters.append(start_date)
+    if end_date:
+        conditions.append(f"date({column}) <= ?")
+        parameters.append(end_date)
+    return conditions, parameters
+
+
 def normalize_card_uid(value):
     """
     Normalize an RFID card UID.
@@ -451,18 +486,124 @@ def update_customer():
 @customer_sales.get("/api/customer/transactions")
 @login_required
 def customer_purchase_history():
+    period, error = _reporting_period()
+    if error:
+        return error
+
+    start_date, end_date = period
+    conditions, parameters = _period_conditions(start_date, end_date, '"transaction".date')
+    conditions.insert(0, '"transaction".user_id = ?')
+    parameters.insert(0, session["user_id"])
+
+    connection = get_db()
+    try:
+        rows = connection.execute(
+            f"""
+            SELECT transaction_id, date, total, points_earned
+            FROM "transaction"
+            WHERE {" AND ".join(conditions)}
+            ORDER BY date DESC, transaction_id DESC
+            """,
+            parameters,
+        ).fetchall()
+        return jsonify({"transactions": [dict(row) for row in rows]})
+    finally:
+        connection.close()
+
+
+@customer_sales.get("/api/customer/purchase-summary")
+@login_required
+def customer_purchase_summary():
+    period, error = _reporting_period()
+    if error:
+        return error
+
+    start_date, end_date = period
+    conditions, parameters = _period_conditions(start_date, end_date, '"transaction".date')
+    conditions.insert(0, '"transaction".user_id = ?')
+    parameters.insert(0, session["user_id"])
+
+    connection = get_db()
+    try:
+        summary = connection.execute(
+            f"""
+            SELECT COUNT(*) AS transaction_count,
+                   COALESCE(SUM(total), 0) AS total_spent
+            FROM "transaction"
+            WHERE {" AND ".join(conditions)}
+            """,
+            parameters,
+        ).fetchone()
+        return jsonify({"summary": dict(summary)})
+    finally:
+        connection.close()
+
+
+@customer_sales.get("/api/customer/purchase-search")
+@login_required
+def customer_purchase_search():
+    query = request.args.get("q", "").strip()
+    if not query or len(query) > 100:
+        return _json_error("Enter an item name with at most 100 characters.", 400, "invalid_search")
+
+    escaped_query = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     connection = get_db()
     try:
         rows = connection.execute(
             """
-            SELECT transaction_id, date, total, points_earned
-            FROM "transaction"
-            WHERE user_id = ?
-            ORDER BY date DESC, transaction_id DESC
+            SELECT p.product_id, p.name AS product_name,
+                   SUM(pi.quantity) AS times_purchased,
+                   COUNT(DISTINCT t.transaction_id) AS purchase_count
+            FROM purchase_items AS pi
+            JOIN products AS p ON p.product_id = pi.product_id
+            JOIN "transaction" AS t ON t.transaction_id = pi.transaction_id
+            WHERE t.user_id = ? AND p.name LIKE ? ESCAPE '\\'
+            GROUP BY p.product_id, p.name
+            ORDER BY p.name COLLATE NOCASE
+            LIMIT 25
             """,
-            (session["user_id"],),
+            (session["user_id"], f"%{escaped_query}%"),
         ).fetchall()
-        return jsonify({"transactions": [dict(row) for row in rows]})
+        return jsonify({"products": [dict(row) for row in rows]})
+    finally:
+        connection.close()
+
+
+@customer_sales.get("/api/customer/products/<int:product_id>/purchase-history")
+@login_required
+def customer_product_purchase_history(product_id):
+    connection = get_db()
+    try:
+        product = connection.execute(
+            """
+            SELECT p.product_id, p.name AS product_name,
+                   SUM(pi.quantity) AS times_purchased
+            FROM products AS p
+            JOIN purchase_items AS pi ON pi.product_id = p.product_id
+            JOIN "transaction" AS t ON t.transaction_id = pi.transaction_id
+            WHERE p.product_id = ? AND t.user_id = ?
+            GROUP BY p.product_id, p.name
+            """,
+            (product_id, session["user_id"]),
+        ).fetchone()
+        if not product:
+            return _json_error("Purchase history not found.", 404, "purchase_history_not_found")
+
+        purchases = connection.execute(
+            """
+            SELECT t.transaction_id, t.date, pi.quantity,
+                   pi.price AS unit_price, (pi.quantity * pi.price) AS line_total
+            FROM purchase_items AS pi
+            JOIN "transaction" AS t ON t.transaction_id = pi.transaction_id
+            WHERE pi.product_id = ? AND t.user_id = ?
+            ORDER BY t.date, t.transaction_id, pi.purchase_item_id
+            """,
+            (product_id, session["user_id"]),
+        ).fetchall()
+        return jsonify({
+            "product": dict(product),
+            "purchases": [dict(purchase) for purchase in purchases],
+        })
     finally:
         connection.close()
 

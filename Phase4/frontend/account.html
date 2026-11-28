@@ -63,6 +63,30 @@
                 </div>
             </div>
 
+            <div class="account-stat-card">
+                <i data-lucide="wallet"></i>
+                <div>
+                    <p data-i18n="spending_total">Total Spent</p>
+                    <h2 id="spending-total" data-money="0">$0.00</h2>
+                </div>
+            </div>
+
+        </section>
+
+        <section class="account-history spending-chart-section">
+            <div class="account-section-heading">
+                <div>
+                    <h2 data-i18n="spending_chart_title">Spending Over Time</h2>
+                    <p data-i18n="spending_chart_sub">Daily purchase totals during the selected period.</p>
+                </div>
+            </div>
+            <p id="spending-chart-message" class="history-message" data-i18n="spending_chart_loading">
+                Loading spending chart...
+            </p>
+            <div class="spending-chart-wrap">
+                <svg id="spending-chart" class="spending-chart" viewBox="0 0 720 240"
+                     role="img" aria-label="Daily spending chart" hidden></svg>
+            </div>
         </section>
 
         <section class="account-history">
@@ -72,12 +96,54 @@
                     <h2 data-i18n="tx_history">Transaction History</h2>
                     <p data-i18n="tx_history_sub">Your previous SmartStore purchases.</p>
                 </div>
+                <form id="reporting-period-form" class="period-controls">
+                    <label>
+                        <span data-i18n="period_from">From</span>
+                        <input id="period-start" type="date">
+                    </label>
+                    <label>
+                        <span data-i18n="period_to">To</span>
+                        <input id="period-end" type="date">
+                    </label>
+                    <button type="submit" class="transaction-details-btn" data-i18n="apply_period">
+                        Apply
+                    </button>
+                </form>
             </div>
 
             <div id="transaction-list">
                 <p class="history-message" data-i18n="tx_loading">Loading your transactions...</p>
             </div>
 
+        </section>
+
+        <section class="account-history">
+            <div class="account-section-heading">
+                <div>
+                    <h2 data-i18n="purchase_search_title">Search Purchase History</h2>
+                    <p data-i18n="purchase_search_sub">Find an item to compare its purchase prices over time.</p>
+                </div>
+            </div>
+
+            <form id="purchase-search-form" class="purchase-search-form">
+                <label for="purchase-search-query" data-i18n="item_name">Item name</label>
+                <div class="purchase-search-controls">
+                    <input id="purchase-search-query" type="search" maxlength="100" required
+                           data-i18n-placeholder="item_search_placeholder" placeholder="Search items you purchased">
+                    <button type="submit" class="transaction-details-btn" data-i18n="search_button">Search</button>
+                </div>
+            </form>
+
+            <div id="purchase-search-results" aria-live="polite"></div>
+            <section id="purchase-price-history" class="purchase-price-history" hidden>
+                <h3 id="purchase-history-title"></h3>
+                <p id="purchase-history-count"></p>
+                <div class="price-chart-wrap">
+                    <svg id="price-trend-chart" class="price-trend-chart" viewBox="0 0 400 150"
+                         role="img" aria-label="Purchase price trend"></svg>
+                </div>
+                <div id="purchase-price-list"></div>
+            </section>
         </section>
 
         <section id="transaction-details" class="account-history" hidden>

@@ -1,9 +1,14 @@
 const API_URL = "/api";
+let spendingSeries = [];
 
 // Shared language helpers (i18n.js)
 const { setText, setRaw, setMoney, setDate, showError, makeError, fromResponse } = SmartStore;
 
 document.addEventListener("DOMContentLoaded", () => {
+    document.addEventListener("smartstore:languagechange", () => {
+        if (spendingSeries.length) renderSpendingChart(spendingSeries);
+    });
+
     const loginForm = document.getElementById("login-form");
     const registerForm = document.getElementById("register-form");
     const logoutButton = document.getElementById("logout-button");
@@ -29,6 +34,19 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (logoutButton) {
         logoutButton.addEventListener("click", logoutCustomer);
+    }
+
+    const periodForm = document.getElementById("reporting-period-form");
+    if (periodForm) {
+        periodForm.addEventListener("submit", event => {
+            event.preventDefault();
+            loadReportingPeriod();
+        });
+    }
+
+    const searchForm = document.getElementById("purchase-search-form");
+    if (searchForm) {
+        searchForm.addEventListener("submit", searchPurchaseHistory);
     }
 
     if (document.getElementById("customer-greeting")) {
@@ -275,10 +293,53 @@ async function loadDashboard() {
         document.getElementById("customer-points").textContent =
             customer.points ?? 0;
 
-        await loadTransactions();
+        await loadReportingPeriod();
 
     } catch (error) {
         showFailure(error, "err_load_profile");
+    }
+}
+
+
+function reportingPeriodQuery() {
+    const parameters = new URLSearchParams();
+    const startDate = document.getElementById("period-start").value;
+    const endDate = document.getElementById("period-end").value;
+    if (startDate) parameters.set("start_date", startDate);
+    if (endDate) parameters.set("end_date", endDate);
+    const query = parameters.toString();
+    return query ? `?${query}` : "";
+}
+
+
+// LOAD RECEIPTS AND SPENDING FOR THE SELECTED PERIOD
+async function loadReportingPeriod() {
+    await Promise.all([loadTransactions(), loadPurchaseSummary()]);
+}
+
+
+async function loadPurchaseSummary() {
+    try {
+        const response = await fetch(
+            `${API_URL}/customer/purchase-summary${reportingPeriodQuery()}`,
+            { credentials: "same-origin" }
+        );
+
+        if (response.status === 401) {
+            window.location.href = "login.html";
+            return;
+        }
+
+        const data = await response.json();
+        if (!response.ok) {
+            throw fromResponse(data, "err_load_summary");
+        }
+
+        setMoney(document.getElementById("spending-total"), data.summary.total_spent);
+        document.getElementById("transaction-count").textContent =
+            data.summary.transaction_count;
+    } catch (error) {
+        showFailure(error, "err_load_summary");
     }
 }
 
@@ -288,7 +349,7 @@ async function loadTransactions() {
     const transactionList = document.getElementById("transaction-list");
 
     try {
-        const response = await fetch(`${API_URL}/customer/transactions`, {
+        const response = await fetch(`${API_URL}/customer/transactions${reportingPeriodQuery()}`, {
             credentials: "same-origin"
         });
 
@@ -304,9 +365,8 @@ async function loadTransactions() {
         }
 
         const transactions = data.transactions || [];
-
-        document.getElementById("transaction-count").textContent =
-            transactions.length;
+        spendingSeries = groupTransactionsByDay(transactions);
+        renderSpendingChart(spendingSeries);
 
         transactionList.replaceChildren();
 
@@ -357,7 +417,140 @@ async function loadTransactions() {
         });
 
     } catch (error) {
+        spendingSeries = [];
+        document.getElementById("spending-chart").hidden = true;
+        const chartMessage = document.getElementById("spending-chart-message");
+        chartMessage.hidden = false;
+        showError(chartMessage, error, "err_load_transactions");
         showError(transactionList, error, "err_load_transactions");
+    }
+}
+
+
+function groupTransactionsByDay(transactions) {
+    const dailyTotals = new Map();
+    transactions.forEach(transaction => {
+        const day = localDateKey(new Date(transaction.date));
+        dailyTotals.set(day, (dailyTotals.get(day) || 0) + Number(transaction.total));
+    });
+
+    if (!dailyTotals.size) return [];
+
+    const firstPurchaseDate = Array.from(dailyTotals.keys()).sort()[0];
+    const startDate = document.getElementById("period-start").value || firstPurchaseDate;
+    const endDate = document.getElementById("period-end").value || localDateKey(new Date());
+    const cursor = new Date(`${startDate}T12:00:00`);
+    const lastDate = new Date(`${endDate}T12:00:00`);
+    const series = [];
+
+    while (cursor <= lastDate) {
+        const date = localDateKey(cursor);
+        series.push({
+            date,
+            total: dailyTotals.get(date) || 0,
+            hasPurchases: dailyTotals.has(date)
+        });
+        cursor.setDate(cursor.getDate() + 1);
+    }
+
+    return series;
+}
+
+
+function localDateKey(date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+}
+
+
+function renderSpendingChart(series) {
+    const chart = document.getElementById("spending-chart");
+    const message = document.getElementById("spending-chart-message");
+    chart.replaceChildren();
+
+    if (!series.length) {
+        chart.hidden = true;
+        setText(message, "spending_chart_empty");
+        message.hidden = false;
+        return;
+    }
+
+    message.hidden = true;
+    chart.hidden = false;
+
+    const namespace = "http://www.w3.org/2000/svg";
+    const left = 72;
+    const right = 700;
+    const top = 24;
+    const bottom = 184;
+    const maximum = series.reduce((highest, day) => Math.max(highest, day.total), 0);
+    const scaleMaximum = maximum || 1;
+    const points = series.map((day, index) => ({
+        day,
+        x: series.length === 1
+            ? (left + right) / 2
+            : left + index * (right - left) / (series.length - 1),
+        y: bottom - (day.total / scaleMaximum) * (bottom - top)
+    }));
+
+    const addLine = (x1, y1, x2, y2, className) => {
+        const line = document.createElementNS(namespace, "line");
+        line.setAttribute("x1", x1);
+        line.setAttribute("y1", y1);
+        line.setAttribute("x2", x2);
+        line.setAttribute("y2", y2);
+        line.setAttribute("class", className);
+        chart.appendChild(line);
+    };
+    const addLabel = (x, y, text, anchor) => {
+        const label = document.createElementNS(namespace, "text");
+        label.setAttribute("x", x);
+        label.setAttribute("y", y);
+        label.setAttribute("text-anchor", anchor);
+        label.setAttribute("class", "spending-chart-label");
+        label.textContent = text;
+        chart.appendChild(label);
+    };
+    const formatDay = day => new Date(`${day}T12:00:00`).toLocaleDateString(
+        SmartStore.lang === "fr" ? "fr-CA" : "en-CA",
+        { month: "short", day: "numeric" }
+    );
+
+    addLine(left, top, right, top, "spending-chart-grid");
+    addLine(left, bottom, right, bottom, "spending-chart-axis");
+    addLabel(left - 8, top + 4, SmartStore.money(maximum), "end");
+    addLabel(left - 8, bottom, SmartStore.money(0), "end");
+    chart.setAttribute("aria-label", SmartStore.t("spending_chart_aria", {
+        count: series.length
+    }));
+
+    if (points.length > 1) {
+        const line = document.createElementNS(namespace, "polyline");
+        line.setAttribute("points", points.map(point => `${point.x},${point.y}`).join(" "));
+        line.setAttribute("class", "spending-chart-line");
+        chart.appendChild(line);
+    }
+
+    points.filter(point => point.day.hasPurchases).forEach(({ day, x, y }) => {
+        const circle = document.createElementNS(namespace, "circle");
+        circle.setAttribute("cx", x);
+        circle.setAttribute("cy", y);
+        circle.setAttribute("r", "5");
+        circle.setAttribute("class", "spending-chart-point");
+
+        const title = document.createElementNS(namespace, "title");
+        title.textContent = `${formatDay(day.date)} — ${SmartStore.money(day.total)}`;
+        circle.appendChild(title);
+        chart.appendChild(circle);
+    });
+
+    if (series.length === 1) {
+        addLabel((left + right) / 2, 222, formatDay(series[0].date), "middle");
+    } else {
+        addLabel(left, 222, formatDay(series[0].date), "start");
+        addLabel(right, 222, formatDay(series[series.length - 1].date), "end");
     }
 }
 
@@ -396,10 +589,13 @@ async function loadTransactionDetails(transactionId) {
             const name = document.createElement("span");
             name.textContent = `${item.product_name} × ${item.quantity}`;
 
+            const unitPrice = document.createElement("span");
+            setMoney(unitPrice, item.price);
+
             const lineTotal = document.createElement("strong");
             setMoney(lineTotal, item.line_total);
 
-            row.append(name, lineTotal);
+            row.append(name, unitPrice, lineTotal);
             itemsContainer.appendChild(row);
         });
 
@@ -409,6 +605,193 @@ async function loadTransactionDetails(transactionId) {
     } catch (error) {
         showFailure(error, "err_load_details");
     }
+}
+
+
+async function searchPurchaseHistory(event) {
+    event.preventDefault();
+    const query = document.getElementById("purchase-search-query").value.trim();
+    const resultsContainer = document.getElementById("purchase-search-results");
+    const historySection = document.getElementById("purchase-price-history");
+    historySection.hidden = true;
+    resultsContainer.replaceChildren();
+
+    if (!query) return;
+
+    try {
+        const response = await fetch(
+            `${API_URL}/customer/purchase-search?q=${encodeURIComponent(query)}`,
+            { credentials: "same-origin" }
+        );
+        if (response.status === 401) {
+            window.location.href = "login.html";
+            return;
+        }
+
+        const data = await response.json();
+        if (!response.ok) {
+            throw fromResponse(data, "err_search_purchases");
+        }
+
+        if (!data.products.length) {
+            const emptyMessage = document.createElement("p");
+            emptyMessage.className = "history-message";
+            setText(emptyMessage, "purchase_search_empty");
+            resultsContainer.appendChild(emptyMessage);
+            return;
+        }
+
+        data.products.forEach(product => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "purchase-search-result";
+            button.setAttribute("aria-label", SmartStore.t("purchase_search_result", {
+                name: product.product_name,
+                n: product.times_purchased
+            }));
+
+            const name = document.createElement("strong");
+            name.textContent = product.product_name;
+            const count = document.createElement("span");
+            setText(count, "purchase_count", { n: product.times_purchased });
+            button.append(name, count);
+            button.addEventListener("click", () => loadProductPurchaseHistory(product.product_id));
+            resultsContainer.appendChild(button);
+        });
+    } catch (error) {
+        showFailure(error, "err_search_purchases");
+    }
+}
+
+
+async function loadProductPurchaseHistory(productId) {
+    try {
+        const response = await fetch(
+            `${API_URL}/customer/products/${productId}/purchase-history`,
+            { credentials: "same-origin" }
+        );
+        if (response.status === 401) {
+            window.location.href = "login.html";
+            return;
+        }
+
+        const data = await response.json();
+        if (!response.ok) {
+            throw fromResponse(data, "err_search_purchases");
+        }
+
+        const section = document.getElementById("purchase-price-history");
+        const purchases = data.purchases || [];
+        setRaw(document.getElementById("purchase-history-title"), data.product.product_name);
+        setText(document.getElementById("purchase-history-count"), "purchase_count", {
+            n: data.product.times_purchased
+        });
+        renderPriceTrend(purchases, data.product.product_name);
+
+        const list = document.getElementById("purchase-price-list");
+        list.replaceChildren();
+        purchases.forEach(purchase => {
+            const row = document.createElement("div");
+            row.className = "purchase-price-row";
+
+            const date = document.createElement("span");
+            setDate(date, purchase.date);
+
+            const quantity = document.createElement("span");
+            if (purchase.quantity > 1) {
+                setText(quantity, "quantity_purchased", { n: purchase.quantity });
+            }
+
+            const price = document.createElement("strong");
+            const priceLabel = document.createElement("span");
+            setText(priceLabel, "unit_price");
+            setMoney(price, purchase.unit_price);
+            row.append(date, quantity, priceLabel, price);
+            list.appendChild(row);
+        });
+
+        section.hidden = false;
+        section.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } catch (error) {
+        showFailure(error, "err_search_purchases");
+    }
+}
+
+
+function renderPriceTrend(purchases, productName) {
+    const chart = document.getElementById("price-trend-chart");
+    const namespace = "http://www.w3.org/2000/svg";
+    chart.replaceChildren();
+    chart.setAttribute("aria-label", SmartStore.t("price_trend_aria", {
+        name: productName
+    }));
+
+    const values = purchases.map(purchase => Number(purchase.unit_price));
+    const minimum = values.reduce((lowest, value) => Math.min(lowest, value), Infinity);
+    const maximum = values.reduce((highest, value) => Math.max(highest, value), -Infinity);
+    const left = 62;
+    const right = 368;
+    const top = 18;
+    const bottom = 112;
+    const points = purchases.map((purchase, index) => {
+        const x = purchases.length === 1
+            ? (left + right) / 2
+            : left + index * (right - left) / (purchases.length - 1);
+        const y = maximum === minimum
+            ? (top + bottom) / 2
+            : bottom - ((Number(purchase.unit_price) - minimum) / (maximum - minimum)) * (bottom - top);
+        return { x, y, purchase };
+    });
+
+    const baseline = document.createElementNS(namespace, "line");
+    baseline.setAttribute("x1", left);
+    baseline.setAttribute("x2", right);
+    baseline.setAttribute("y1", bottom);
+    baseline.setAttribute("y2", bottom);
+    baseline.setAttribute("class", "price-chart-axis");
+    chart.appendChild(baseline);
+
+    const addLabel = (x, y, text, anchor) => {
+        const label = document.createElementNS(namespace, "text");
+        label.setAttribute("x", x);
+        label.setAttribute("y", y);
+        label.setAttribute("text-anchor", anchor);
+        label.setAttribute("class", "price-chart-label");
+        label.textContent = text;
+        chart.appendChild(label);
+    };
+
+    addLabel(left - 8, top + 4, SmartStore.money(maximum), "end");
+    addLabel(left - 8, bottom, SmartStore.money(minimum), "end");
+    const dateLocale = SmartStore.lang === "fr" ? "fr-CA" : "en-CA";
+    addLabel(left, 140, new Date(purchases[0].date).toLocaleDateString(dateLocale, {
+        month: "short",
+        day: "numeric"
+    }), "start");
+    addLabel(right, 140, new Date(purchases[purchases.length - 1].date).toLocaleDateString(dateLocale, {
+        month: "short",
+        day: "numeric"
+    }), "end");
+
+    if (points.length > 1) {
+        const line = document.createElementNS(namespace, "polyline");
+        line.setAttribute("points", points.map(point => `${point.x},${point.y}`).join(" "));
+        line.setAttribute("class", "price-chart-line");
+        chart.appendChild(line);
+    }
+
+    points.forEach(({ x, y, purchase }) => {
+        const circle = document.createElementNS(namespace, "circle");
+        circle.setAttribute("cx", x);
+        circle.setAttribute("cy", y);
+        circle.setAttribute("r", "5");
+        circle.setAttribute("class", "price-chart-point");
+
+        const title = document.createElementNS(namespace, "title");
+        title.textContent = `${SmartStore.formatDate(purchase.date)} — ${SmartStore.money(purchase.unit_price)}`;
+        circle.appendChild(title);
+        chart.appendChild(circle);
+    });
 }
 
 
