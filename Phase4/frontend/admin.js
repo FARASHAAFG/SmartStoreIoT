@@ -38,6 +38,9 @@ const I18N = {
     f_name: "Name", f_category: "Category", f_producer: "Producer company", f_price: "Price",
     f_upc: "UPC (barcode)", f_upc_hint: "Scan the barcode or type up to 13 digits.",
     f_image: "Product image (optional)", f_image_hint: "JPEG, PNG, or WebP, up to 5 MiB.",
+    btn_remove_image: "Remove image",
+    confirm_remove_image: "Remove the saved product image? The placeholder will appear instead.",
+    ok_image_removed: "Product image removed.",
     err_image_too_large: "Choose an image up to 5 MiB.",
     err_invalid_image: "Choose a valid still JPEG, PNG, or WebP image up to 20 megapixels.",
     err_image_after_save: "Product saved. Image upload failed: {message} Choose another image or retry.",
@@ -114,6 +117,9 @@ const I18N = {
     form_add_title: "Ajouter un produit", form_edit_title: "Modifier le produit",
     f_name: "Nom", f_category: "Catégorie", f_producer: "Entreprise productrice", f_price: "Prix",
     f_image: "Image du produit (facultative)", f_image_hint: "JPEG, PNG ou WebP, jusqu’à 5 Mio.",
+    btn_remove_image: "Supprimer l’image",
+    confirm_remove_image: "Supprimer l’image enregistrée? L’image par défaut s’affichera.",
+    ok_image_removed: "Image du produit supprimée.",
     err_image_too_large: "Choisissez une image de 5 Mio maximum.",
     err_invalid_image: "Choisissez une image fixe JPEG, PNG ou WebP valide de 20 mégapixels maximum.",
     err_image_after_save: "Produit enregistré. Échec du téléversement : {message} Choisissez une autre image ou réessayez.",
@@ -363,7 +369,11 @@ function renderRows(query = "") {
       : p.low_stock ? h("span", { class: "badge badge-low" }, t("badge_low")) : null;
 
     return h("tr", { class: out ? "row-out" : p.low_stock ? "row-low" : "" },
-      h("td", {}, p.name),
+      h("td", {}, h("span", { class: "inventory-product-name" },
+        h("img", { class: "inventory-thumbnail", src: productImageUrl(p.product_id),
+          width: "40", height: "40", loading: "lazy", alt: "",
+          onerror: event => event.currentTarget.removeAttribute("src") }),
+        p.name)),
       h("td", {}, p.category || "—"),
       h("td", {}, p.producer_company || "—"),
       h("td", {}, p.upc || "—"),
@@ -390,14 +400,71 @@ const productImage = $("product-image");
 const imageInput = $("f-image");
 const productSave = productForm.querySelector('[type="submit"]');
 const productCancel = productForm.querySelector("[data-close]");
+const removeImageButton = $("btn-remove-image");
+const imageVersions = new Map();
+let previewUrl = null;
 
-function showProductImage(productId) {
-  productImage.hidden = !productId;
-  if (productId) productImage.src = `${API}/products/${productId}/image`;
-  else productImage.removeAttribute("src");
+function productImageUrl(productId) {
+  const version = imageVersions.get(productId);
+  const url = `${API}/products/${productId}/image`;
+  return version ? `${url}?v=${version}` : url;
 }
 
-productImage.addEventListener("error", () => { productImage.hidden = true; });
+function refreshProductImage(productId) {
+  imageVersions.set(productId, (imageVersions.get(productId) || 0) + 1);
+}
+
+function releasePreview() {
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+  previewUrl = null;
+}
+
+function showProductImage(productId) {
+  releasePreview();
+  const file = imageInput.files[0];
+  if (file && file.size <= 5 * 1024 * 1024) previewUrl = URL.createObjectURL(file);
+
+  productImage.hidden = !previewUrl && !productId;
+  if (!productImage.hidden) productImage.src = previewUrl || productImageUrl(productId);
+  else productImage.removeAttribute("src");
+  removeImageButton.hidden = !productId;
+}
+
+function setProductBusy(busy) {
+  productSave.disabled = productCancel.disabled = imageInput.disabled = removeImageButton.disabled = busy;
+}
+
+productImage.addEventListener("error", () => {
+  if (previewUrl && editingId) {
+    releasePreview();
+    productImage.src = productImageUrl(editingId);
+  } else {
+    productImage.hidden = true;
+  }
+});
+imageInput.addEventListener("change", () => showProductImage(editingId));
+productDialog.addEventListener("close", () => {
+  releasePreview();
+  productImage.removeAttribute("src");
+});
+
+removeImageButton.addEventListener("click", async () => {
+  if (!editingId || productSave.disabled || !window.confirm(t("confirm_remove_image"))) return;
+  $("product-error").textContent = "";
+  setProductBusy(true);
+  try {
+    await api(`/admin/products/${editingId}/image`, { method: "DELETE" });
+    imageInput.value = "";
+    refreshProductImage(editingId);
+    showProductImage(editingId);
+    renderRows($("search").value.trim());
+    toast(t("ok_image_removed"));
+  } catch (err) {
+    $("product-error").textContent = err.message;
+  } finally {
+    setProductBusy(false);
+  }
+});
 productDialog.addEventListener("cancel", e => {
   if (productSave.disabled) e.preventDefault();
 });
@@ -445,7 +512,7 @@ productForm.addEventListener("submit", async e => {
   };
 
   const creating = !editingId;
-  productSave.disabled = productCancel.disabled = imageInput.disabled = true;
+  setProductBusy(true);
   try {
     if (creating) {
       payload.epcs = productTags.get();
@@ -465,6 +532,7 @@ productForm.addEventListener("submit", async e => {
       body.append("image", file);
       try {
         await api(`/admin/products/${editingId}/image`, { method: "POST", body });
+        refreshProductImage(editingId);
       } catch (err) {
         $("product-error").textContent = t("err_image_after_save", { message: err.message });
         await loadProducts().catch(error => toast(error.message, true));
@@ -479,7 +547,7 @@ productForm.addEventListener("submit", async e => {
     $("product-error").textContent = err.message;
     toast(err.message, true);
   } finally {
-    productSave.disabled = productCancel.disabled = imageInput.disabled = false;
+    setProductBusy(false);
   }
 });
 

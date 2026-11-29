@@ -383,6 +383,20 @@ def upload_product_image(product_id):
     return jsonify({"image_url": url_for("inventory.get_product_image", product_id=product_id)})
 
 
+@inventory.delete("/api/admin/products/<int:product_id>/image")
+@admin_only
+def remove_product_image(product_id):
+    if not _product_exists(product_id):
+        return _error("product_not_found", "Product not found.", 404)
+
+    try:
+        image_path(current_app, product_id).unlink(missing_ok=True)
+    except OSError:
+        current_app.logger.exception("Could not remove product image %s", product_id)
+        return _error("server_error", "Could not remove the product image.", 500)
+    return "", 204
+
+
 @inventory.get("/api/products/<int:product_id>/image")
 def get_product_image(product_id):
     if not _product_exists(product_id):
