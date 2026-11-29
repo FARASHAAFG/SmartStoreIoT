@@ -15,3 +15,5 @@ __pycache__/
 *.db-journal
 *.db-wal
 *.db-shm
+# Phase 4 product image uploads
+/Phase4/backend/SelfCheckout/instance/product_images/

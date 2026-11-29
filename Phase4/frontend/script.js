@@ -136,10 +136,13 @@ function groupProducts(items) {
     const groups = new Map();
 
     for (const item of items) {
-        const key = JSON.stringify([item.name, item.price]);
+        const productId = Number(item.product_id);
+        const hasProductId = Number.isSafeInteger(productId) && productId > 0;
+        const key = hasProductId ? productId : JSON.stringify([item.name, item.price]);
 
         if (!groups.has(key)) {
             groups.set(key, {
+                productId: hasProductId ? productId : null,
                 name: item.name,
                 price: item.price,
                 epcs: []
@@ -197,7 +200,19 @@ function renderCart(data) {
 
             const iconBox = document.createElement("div");
             iconBox.className = "product-icon";
-            iconBox.appendChild(createIcon("package"));
+            if (product.productId) {
+                const image = document.createElement("img");
+                image.alt = "";
+                image.loading = "lazy";
+                image.addEventListener("error", () => {
+                    iconBox.replaceChildren(createIcon("package"));
+                    refreshIcons();
+                }, { once: true });
+                image.src = `${API_URL}/products/${product.productId}/image`;
+                iconBox.appendChild(image);
+            } else {
+                iconBox.appendChild(createIcon("package"));
+            }
 
             const details = document.createElement("div");
             details.className = "product-details";

@@ -104,6 +104,15 @@ dialog label { display: block; margin-bottom: 14px; font-weight: 600; font-size:
 dialog label span { display: block; margin-bottom: 5px; }
 dialog small { display: block; margin-top: 4px; font-weight: 400; color: #64748b; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.inventory-product-name { display: flex; align-items: center; gap: 10px; }
+.inventory-thumbnail, #product-image {
+  flex: none;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #f1f3f5;
+}
+#btn-remove-image { margin-bottom: 12px; }
+#btn-remove-image[hidden] { display: none; }
 .dlg-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
 .form-error { color: #dc2626; min-height: 20px; font-size: 14px; margin-bottom: 6px; }
 .picked { color: #166534; font-weight: 700; margin-bottom: 12px; min-height: 20px; }
