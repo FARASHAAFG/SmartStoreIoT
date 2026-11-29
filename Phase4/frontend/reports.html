@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-i18n="rp_title_page">SmartStore | Reports</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="reports.css">
+
+    <script src="i18n.js"></script>
+    <script src="qol.js"></script>
+</head>
+<body class="rp-page">
+
+<header class="adm-header">
+    <div>
+        <h1 data-i18n="rp_h1">Reports</h1>
+        <p data-i18n="rp_sub">Inventory, sales and customer activity.</p>
+    </div>
+    <nav class="adm-nav">
+        <a href="index.html" data-i18n="nav_home">Home</a>
+        <a href="admin.html" data-i18n="rp_nav_inventory">Inventory management</a>
+        <a href="account.html" data-i18n="nav_account">My Account</a>
+    </nav>
+</header>
+
+<main class="adm-main" id="rp-main" hidden>
+
+    <div class="rp-tabs" role="tablist">
+        <button type="button" role="tab" class="rp-tab" data-tab="inventory" data-i18n="rp_tab_inventory">Inventory</button>
+        <button type="button" role="tab" class="rp-tab" data-tab="sales" data-i18n="rp_tab_sales">Sales</button>
+        <button type="button" role="tab" class="rp-tab" data-tab="customers" data-i18n="rp_tab_customers">Customers</button>
+    </div>
+
+    <!-- shared period filter (Sales + Customers) -->
+    <section class="rp-card rp-filters" id="rp-filters" hidden>
+        <div class="rp-presets">
+            <button type="button" class="rp-chip" data-preset="today" data-i18n="rp_p_today">Today</button>
+            <button type="button" class="rp-chip" data-preset="7" data-i18n="rp_p_7">Last 7 days</button>
+            <button type="button" class="rp-chip" data-preset="30" data-i18n="rp_p_30">Last 30 days</button>
+            <button type="button" class="rp-chip" data-preset="month" data-i18n="rp_p_month">This month</button>
+            <button type="button" class="rp-chip" data-preset="lastmonth" data-i18n="rp_p_lastmonth">Last month</button>
+        </div>
+        <div class="rp-fields">
+            <label><span data-i18n="rp_from">From</span><input type="date" id="rp-from"></label>
+            <label><span data-i18n="rp_to">To</span><input type="date" id="rp-to"></label>
+            <label><span data-i18n="rp_day">Single day</span><input type="date" id="rp-day"></label>
+            <label id="rp-cat-wrap" hidden><span data-i18n="rp_category">Category</span>
+                <select id="rp-cat"></select></label>
+        </div>
+    </section>
+
+    <p class="rp-print-title" id="rp-print-title"></p>
+
+    <!-- ===== 2.1 INVENTORY ===== -->
+    <section class="rp-panel" id="panel-inventory" hidden>
+        <div class="rp-alert" id="inv-alert" hidden role="status"></div>
+        <div class="stats" id="inv-stats"></div>
+
+        <div class="rp-grid2">
+            <div class="rp-card">
+                <h2 data-i18n="rp_inv_levels">Stock levels</h2>
+                <div id="inv-donut"></div>
+            </div>
+            <div class="rp-card">
+                <h2 data-i18n="rp_thr_title">Low-stock alert thresholds</h2>
+                <p class="rp-hint" data-i18n="rp_thr_hint">Set the number of units at or below which a product counts as low. “Moderate” is up to twice that number.</p>
+                <div id="thr-list"></div>
+            </div>
+        </div>
+
+        <div class="rp-card">
+            <div class="rp-toolbar">
+                <input type="search" id="inv-search" data-i18n-placeholder="rp_search_ph" placeholder="Search product…" autocomplete="off">
+                <select id="inv-level">
+                    <option value="" data-i18n="rp_all_levels">All levels</option>
+                    <option value="low" data-i18n="rp_lvl_low">Low</option>
+                    <option value="moderate" data-i18n="rp_lvl_moderate">Moderate</option>
+                    <option value="ok" data-i18n="rp_lvl_ok">OK</option>
+                    <option value="out" data-i18n="rp_lvl_out">Out of stock</option>
+                </select>
+                <select id="inv-cat"></select>
+                <span class="rp-live" id="inv-live"></span>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr>
+                        <th data-i18n="rp_col_product">Product</th>
+                        <th data-i18n="rp_col_id">Product ID</th>
+                        <th data-i18n="rp_col_category">Category</th>
+                        <th data-i18n="rp_col_available">Available quantity</th>
+                        <th class="num" data-i18n="rp_col_threshold">Alert at</th>
+                        <th data-i18n="rp_col_restocked">Last restocked</th>
+                    </tr></thead>
+                    <tbody id="inv-rows"></tbody>
+                </table>
+                <p class="empty" id="inv-empty" hidden data-i18n="rp_none">Nothing matches.</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===== 2.2 SALES ===== -->
+    <section class="rp-panel" id="panel-sales" hidden>
+        <div class="stats" id="sales-stats"></div>
+
+        <div class="rp-card">
+            <div class="rp-card-head">
+                <h2 data-i18n="rp_trend">Sales trend</h2>
+                <div class="rp-seg" id="sales-grain">
+                    <button type="button" data-grain="day" class="on" data-i18n="rp_by_day">Daily</button>
+                    <button type="button" data-grain="week" data-i18n="rp_by_week">Weekly</button>
+                </div>
+            </div>
+            <div id="sales-line"></div>
+        </div>
+
+        <div class="rp-grid2">
+            <div class="rp-card">
+                <h2 data-i18n="rp_topbottom">Top and bottom performers</h2>
+                <div id="sales-extremes"></div>
+                <h3 class="rp-sub" data-i18n="rp_top_chart">Units sold by product</h3>
+                <div id="sales-bars"></div>
+            </div>
+            <div class="rp-card">
+                <h2 data-i18n="rp_sold_by_product">Sold items by product</h2>
+                <div class="table-wrap rp-scroll">
+                    <table>
+                        <thead><tr>
+                            <th data-i18n="rp_col_product">Product</th>
+                            <th class="num" data-i18n="rp_col_sold">Sold quantity</th>
+                            <th class="num" data-i18n="rp_col_revenue">Revenue</th>
+                            <th data-i18n="rp_col_period">Period</th>
+                        </tr></thead>
+                        <tbody id="sales-rows"></tbody>
+                    </table>
+                    <p class="empty" id="sales-empty" hidden data-i18n="rp_none">Nothing matches.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===== 2.3 CUSTOMERS ===== -->
+    <section class="rp-panel" id="panel-customers" hidden>
+        <div class="stats" id="cust-stats"></div>
+
+        <div class="rp-grid2">
+            <div class="rp-card">
+                <h2 data-i18n="rp_new_vs_ret">New vs. returning customers</h2>
+                <div id="cust-donut"></div>
+                <p class="rp-hint" data-i18n="rp_new_def">“New” means the customer's first purchase ever falls in this period. Guests (no account) are counted separately.</p>
+            </div>
+            <div class="rp-card">
+                <h2 data-i18n="rp_busy">Busiest and quietest days</h2>
+                <div id="cust-extremes"></div>
+            </div>
+        </div>
+
+        <div class="rp-card">
+            <h2 data-i18n="rp_daily_customers">Customers per day</h2>
+            <div id="cust-columns"></div>
+        </div>
+
+        <div class="rp-card">
+            <h2 data-i18n="rp_overview">Overview</h2>
+            <div class="table-wrap rp-scroll">
+                <table>
+                    <thead><tr>
+                        <th data-i18n="rp_col_range">Date range</th>
+                        <th class="num" data-i18n="rp_col_total_c">Total customers</th>
+                        <th class="num" data-i18n="rp_col_new">New customers</th>
+                        <th class="num" data-i18n="rp_col_ret">Returning customers</th>
+                        <th class="num" data-i18n="rp_col_guests">Guests</th>
+                    </tr></thead>
+                    <tbody id="cust-overview"></tbody>
+                </table>
+            </div>
+            <details class="rp-details">
+                <summary data-i18n="rp_show_daily">Show day by day</summary>
+                <div class="table-wrap rp-scroll">
+                    <table>
+                        <thead><tr>
+                            <th data-i18n="rp_col_date">Date</th>
+                            <th class="num" data-i18n="rp_col_total_c">Total customers</th>
+                            <th class="num" data-i18n="rp_col_new">New customers</th>
+                            <th class="num" data-i18n="rp_col_ret">Returning customers</th>
+                            <th class="num" data-i18n="rp_col_guests">Guests</th>
+                        </tr></thead>
+                        <tbody id="cust-rows"></tbody>
+                    </table>
+                </div>
+            </details>
+        </div>
+    </section>
+
+    <div class="rp-export">
+        <button type="button" class="btn btn-outline" id="btn-refresh" data-i18n="rp_refresh">Refresh</button>
+        <button type="button" class="btn btn-outline" id="btn-csv" data-i18n="rp_export_csv">Export CSV</button>
+        <button type="button" class="btn btn-primary" id="btn-pdf" data-i18n="rp_export_pdf">Save as PDF</button>
+    </div>
+</main>
+
+<p id="denied" class="denied" hidden>
+    <span data-i18n="admin_denied">This page is for administrators only.</span>
+    <a href="login.html" data-i18n="go_login">Log in</a>
+</p>
+
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+<script src="reports.js"></script>
+</body>
+</html>

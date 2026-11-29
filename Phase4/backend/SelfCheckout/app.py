@@ -19,6 +19,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 from database import DATABASE_PATH
 from customer_sales import init_customer_sales
 from inventory import init_inventory  # product + inventory management (admin)
+from reports import init_reports  # reports: inventory, sales, customer activity (admin)
 
 # Membership card (ESP32 + RC522 over MQTT)
 import membership_mqtt
@@ -66,6 +67,11 @@ init_customer_sales(
 )
 
 init_inventory(
+    app,
+    database_path=DATABASE_PATH
+)
+
+init_reports(
     app,
     database_path=DATABASE_PATH
 )
@@ -348,6 +354,19 @@ def admin_page():
 def admin_javascript():
     return send_from_directory(FRONTEND_DIR, "admin.js")
 
+@app.route("/reports.html")
+def reports_page():
+    return send_from_directory(FRONTEND_DIR, "reports.html")
+
+
+@app.route("/reports.js")
+def reports_javascript():
+    return send_from_directory(FRONTEND_DIR, "reports.js")
+
+
+@app.route("/reports.css")
+def reports_stylesheet():
+    return send_from_directory(FRONTEND_DIR, "reports.css")
 
 
 # ========== RFID SCANNING ==========

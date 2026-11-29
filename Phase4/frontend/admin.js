@@ -77,6 +77,7 @@ const I18N = {
     err_tag_format: "EPC must be hex characters only (max 24).",
     err_tag_listed: "This EPC is already in the list.",
     err_no_product: "Select a product first (scan its UPC).",
+    rp_nav_reports: "Reports",
   },
   fr: {
     title_admin: "SmartStore | Stocks", summary_label: "Résumé",
@@ -150,6 +151,7 @@ const I18N = {
     err_tag_format: "L’EPC doit contenir uniquement des caractères hexadécimaux (24 max.).",
     err_tag_listed: "Cet EPC est déjà dans la liste.",
     err_no_product: "Sélectionnez d’abord un produit (scannez son UPC).",
+    rp_nav_reports: "Rapports",
   },
 };
 
