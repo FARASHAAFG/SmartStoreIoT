@@ -85,6 +85,12 @@
             <input id="f-upc" maxlength="13" inputmode="numeric" autocomplete="off" required>
             <small data-i18n="f_upc_hint">Scan the barcode or type up to 13 digits.</small></label>
 
+        <label><span data-i18n="f_image">Product image (optional)</span>
+            <img id="product-image" width="72" height="72" alt="" hidden>
+            <input id="f-image" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                   aria-describedby="product-image-hint">
+            <small id="product-image-hint" data-i18n="f_image_hint">JPEG, PNG, or WebP, up to 5 MiB.</small></label>
+
         <div id="product-tags-block">
             <div class="tags" id="tags-product"></div>
             <label><span data-i18n="f_date">Date received</span>

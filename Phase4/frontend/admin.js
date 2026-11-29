@@ -37,6 +37,10 @@ const I18N = {
     form_add_title: "Add product", form_edit_title: "Edit product",
     f_name: "Name", f_category: "Category", f_producer: "Producer company", f_price: "Price",
     f_upc: "UPC (barcode)", f_upc_hint: "Scan the barcode or type up to 13 digits.",
+    f_image: "Product image (optional)", f_image_hint: "JPEG, PNG, or WebP, up to 5 MiB.",
+    err_image_too_large: "Choose an image up to 5 MiB.",
+    err_invalid_image: "Choose a valid still JPEG, PNG, or WebP image up to 20 megapixels.",
+    err_image_after_save: "Product saved. Image upload failed: {message} Choose another image or retry.",
     f_date: "Date received",
     tags_title: "RFID tags (EPC)",
     tags_hint: "Each physical item has its own tag. The number of tags is the quantity received.",
@@ -109,6 +113,10 @@ const I18N = {
     empty_search: "Aucun produit ne correspond à la recherche.",
     form_add_title: "Ajouter un produit", form_edit_title: "Modifier le produit",
     f_name: "Nom", f_category: "Catégorie", f_producer: "Entreprise productrice", f_price: "Prix",
+    f_image: "Image du produit (facultative)", f_image_hint: "JPEG, PNG ou WebP, jusqu’à 5 Mio.",
+    err_image_too_large: "Choisissez une image de 5 Mio maximum.",
+    err_invalid_image: "Choisissez une image fixe JPEG, PNG ou WebP valide de 20 mégapixels maximum.",
+    err_image_after_save: "Produit enregistré. Échec du téléversement : {message} Choisissez une autre image ou réessayez.",
     f_upc: "UPC (code-barres)", f_upc_hint: "Scannez le code-barres ou saisissez jusqu’à 13 chiffres.",
     f_date: "Date de réception",
     tags_title: "Étiquettes RFID (EPC)",
@@ -210,7 +218,7 @@ async function api(path, options = {}) {
   try {
     response = await fetch(API + path, {
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
+      headers: options.body instanceof FormData ? {} : { "Content-Type": "application/json" },
       ...options,
     });
   } catch (e) {
@@ -376,6 +384,24 @@ function renderRows(query = "") {
 
 /* ---------- add / edit ---------- */
 
+const productDialog = $("dlg-product");
+const productForm = $("form-product");
+const productImage = $("product-image");
+const imageInput = $("f-image");
+const productSave = productForm.querySelector('[type="submit"]');
+const productCancel = productForm.querySelector("[data-close]");
+
+function showProductImage(productId) {
+  productImage.hidden = !productId;
+  if (productId) productImage.src = `${API}/products/${productId}/image`;
+  else productImage.removeAttribute("src");
+}
+
+productImage.addEventListener("error", () => { productImage.hidden = true; });
+productDialog.addEventListener("cancel", e => {
+  if (productSave.disabled) e.preventDefault();
+});
+
 function openProductForm(product = null) {
   editingId = product ? product.product_id : null;
   $("product-title").textContent = t(product ? "form_edit_title" : "form_add_title");
@@ -387,6 +413,8 @@ function openProductForm(product = null) {
   $("f-date-product").value = todayIso();
   $("f-date-product").max = todayIso();
   $("product-error").textContent = "";
+  imageInput.value = "";
+  showProductImage(editingId);
   productTags.reset();
   $("product-tags-block").hidden = !!product;   // tags are added via "Receive"
   $("dlg-product").showModal();
@@ -398,9 +426,17 @@ $("f-upc").addEventListener("keydown", e => {
   if (e.key === "Enter") { e.preventDefault(); $("f-name").focus(); }
 });
 
-$("form-product").addEventListener("submit", async e => {
+productForm.addEventListener("submit", async e => {
   e.preventDefault();
   $("product-error").textContent = "";
+
+  if (productSave.disabled) return;
+
+  const file = imageInput.files[0];
+  if (file && file.size > 5 * 1024 * 1024) {
+    $("product-error").textContent = t("err_image_too_large");
+    return;
+  }
 
   const payload = {
     name: $("f-name").value, category: $("f-category").value,
@@ -408,21 +444,42 @@ $("form-product").addEventListener("submit", async e => {
     upc: $("f-upc").value,
   };
 
+  const creating = !editingId;
+  productSave.disabled = productCancel.disabled = imageInput.disabled = true;
   try {
-    if (editingId) {
-      await api(`/admin/products/${editingId}`, { method: "PUT", body: JSON.stringify(payload) });
-      toast(t("ok_updated"));
-    } else {
+    if (creating) {
       payload.epcs = productTags.get();
       payload.date_received = $("f-date-product").value || null;
-      await api("/admin/products", { method: "POST", body: JSON.stringify(payload) });
-      toast(t("ok_added"));
+      const data = await api("/admin/products", { method: "POST", body: JSON.stringify(payload) });
+      editingId = data.product.product_id;
+      $("product-title").textContent = t("form_edit_title");
+      productTags.stop();
+      $("product-tags-block").hidden = true;
+      showProductImage(editingId);
+    } else {
+      await api(`/admin/products/${editingId}`, { method: "PUT", body: JSON.stringify(payload) });
     }
-    closeDialog($("dlg-product"));
+
+    if (file) {
+      const body = new FormData();
+      body.append("image", file);
+      try {
+        await api(`/admin/products/${editingId}/image`, { method: "POST", body });
+      } catch (err) {
+        $("product-error").textContent = t("err_image_after_save", { message: err.message });
+        await loadProducts().catch(error => toast(error.message, true));
+        return;
+      }
+    }
+
+    toast(t(creating ? "ok_added" : "ok_updated"));
+    closeDialog(productDialog);
     await loadProducts();
   } catch (err) {
     $("product-error").textContent = err.message;
     toast(err.message, true);
+  } finally {
+    productSave.disabled = productCancel.disabled = imageInput.disabled = false;
   }
 });
 
