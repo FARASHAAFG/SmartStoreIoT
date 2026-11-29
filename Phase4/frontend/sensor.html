@@ -1,25 +1,47 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-    <head>
-        <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>Cold Room Dashboard</title>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-        <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet" />
-        <link rel="stylesheet" href="style.css" />
-    </head>
-    <body>
-        <header class="top">
-            <h1>Dashboard</h1>
-            <div class="bar">
-                <span id="fanState" class="badge fan">Fan off</span
-                ><button type="button" id="fanBtn">Turn fan on</button>
-                <p id="status" class="status" role="status">Connecting…</p>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-i18n="title_sensor">SmartStore | Cold Storage</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="i18n.js"></script>
+    <script src="qol.js"></script>
+</head>
+<body>
+    <main class="sensor-dashboard">
+        <header class="sensor-header">
+            <div>
+                <p class="sensor-eyebrow" data-i18n="sensor_eyebrow">SMARTSTORE FACILITIES</p>
+                <h1 data-i18n="sensor_heading">Cold Storage Monitoring</h1>
+                <p data-i18n="sensor_subheading">Live temperature and humidity for your store fridges.</p>
             </div>
+            <nav class="sensor-nav" aria-label="Page navigation" data-i18n-aria-label="sensor_nav_aria">
+                <a href="index.html" data-i18n="nav_home">Home</a>
+                <a href="account.html" data-i18n="nav_account">My Account</a>
+            </nav>
         </header>
-        <main id="fridges"></main>
-        <div id="toasts" class="toasts" aria-live="assertive"></div>
-        <script src="script.js"></script>
-    </body>
+
+        <section class="sensor-controls" aria-label="Fan controls"
+                 data-i18n-aria-label="sensor_fan_controls_aria">
+            <div class="sensor-fan-status">
+                <span class="sensor-control-label" data-i18n="sensor_fan_label">Cooling fan</span>
+                <span id="fanState" class="sensor-badge sensor-fan-badge" data-i18n="sensor_fan_off">
+                    Fan off
+                </span>
+            </div>
+            <button type="button" id="fanBtn" class="sensor-button" data-i18n="sensor_fan_turn_on">
+                Turn fan on
+            </button>
+            <p id="status" class="sensor-connection-status" role="status" aria-live="polite"
+               data-i18n="sensor_connecting">Connecting to sensors...</p>
+        </section>
+
+        <section id="fridges" class="sensor-fridge-grid" aria-label="Fridge sensor readings"
+                 data-i18n-aria-label="sensor_fridge_readings_aria"></section>
+    </main>
+
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+    <script src="sensor.js"></script>
+</body>
 </html>
