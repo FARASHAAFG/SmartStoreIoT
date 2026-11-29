@@ -23,6 +23,9 @@ from inventory import init_inventory  # product + inventory management (admin)
 # Membership card (ESP32 + RC522 over MQTT)
 import membership_mqtt
 
+# Minew MSP01 BLE sensor (through Pareto Anywhere)
+import ble_sensor
+
 # Creates all tables (including product_tags and receptions); safe to run every time
 from migrate_inventory import migrate
 
@@ -66,6 +69,8 @@ init_inventory(
     app,
     database_path=DATABASE_PATH
 )
+
+ble_sensor.init_ble_sensor(app)
 
 def get_database_connection():
     connection = sqlite3.connect(DATABASE_PATH)
@@ -685,5 +690,8 @@ load_data()
 if __name__ == "__main__":
     # Listen for membership cards tapped on the ESP32 reader
     membership_mqtt.start()
+
+    # Start reading the MSP01 from Pareto Anywhere
+    ble_sensor.start()
 
     app.run(host="0.0.0.0", port=5001)

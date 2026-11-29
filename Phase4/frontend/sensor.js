@@ -354,3 +354,107 @@ if ("Notification" in window && Notification.permission === "default") {
 }
 refreshDashboard();
 setInterval(refreshDashboard, REFRESH_EVERY_MS);
+
+
+// ========== Phase 4: Minew MSP01 BLE sensor (store environment) ==========
+// Data comes from the main app (same address as this page), which reads it from Pareto Anywhere.
+
+const BLE_REFRESH_MS = 2000;
+let lastBleMotionCount = null;   // detections counted so far today (null = first refresh)
+
+function bleLightLevel(lux) {
+    if (lux < 10) return "ble_light_dark";
+    if (lux < 200) return "ble_light_dim";
+    return "ble_light_bright";
+}
+
+function showBleStatus(status) {
+    const badge = document.querySelector("#bleStatus");
+    const keys = {
+        online: "ble_status_online",
+        simulated: "ble_status_simulated",
+        offline: "ble_status_offline",
+        not_found: "ble_status_not_found",
+        pareto_unreachable: "ble_status_pareto",
+    };
+    badge.classList.toggle("sensor-status-normal", status === "online" || status === "simulated");
+    badge.classList.toggle("sensor-status-warm", status !== "online" && status !== "simulated");
+    badge.classList.remove("sensor-status-waiting");
+    SmartStore.setText(badge, keys[status] || "ble_status_connecting");
+}
+
+function showBleReadings(data) {
+    const set = (id, text) => SmartStore.setRaw(document.querySelector(id), text);
+
+    set("#bleTemperature", data.temperature === null ? "–" : formatSensorNumber(data.temperature, 1) + " °C");
+    set("#bleHumidity", data.humidity === null ? "–" : formatSensorNumber(data.humidity, 0) + " %");
+
+    if (data.light === null) {
+        set("#bleLight", "–");
+        set("#bleLightLevel", "");
+    } else {
+        set("#bleLight", formatSensorNumber(data.light, 0) + " lux");
+        SmartStore.setText(document.querySelector("#bleLightLevel"), bleLightLevel(data.light));
+    }
+
+    const motionCard = document.querySelector("#bleMotionCard");
+    motionCard.classList.toggle("sensor-ble-motion-active", data.motion);
+    SmartStore.setText(document.querySelector("#bleMotion"), data.motion ? "ble_motion_yes" : "ble_motion_no");
+
+    const motionDetail = document.querySelector("#bleMotionDetail");
+    if (data.last_motion) {
+        SmartStore.setText(motionDetail, "ble_last_motion", {
+            time: data.last_motion,
+            count: data.motion_events_today,
+        });
+    } else {
+        SmartStore.setText(motionDetail, "ble_no_motion_yet");
+    }
+
+    // Notification once per new detection (not every refresh while motion continues)
+    if (lastBleMotionCount !== null && data.motion_events_today > lastBleMotionCount) {
+        SmartStore.notify("ble_motion_notification", { time: data.last_motion });
+    }
+    lastBleMotionCount = data.motion_events_today;
+}
+
+function showBleFooter(data) {
+    const footer = document.querySelector("#bleSeen");
+
+    if (data.status === "not_found") {
+        SmartStore.setText(footer, "ble_help_not_found", { device: data.device });
+    } else if (data.status === "pareto_unreachable") {
+        SmartStore.setText(footer, "ble_help_pareto");
+    } else if (data.seconds_since_seen !== null) {
+        let text = SmartStore.t("ble_seen", { device: data.device, seconds: data.seconds_since_seen });
+        if (data.battery !== null) {
+            text += " · " + SmartStore.t("ble_battery", { battery: data.battery });
+        }
+        SmartStore.setRaw(footer, text);
+    }
+}
+
+async function refreshBleSensor() {
+    try {
+        const response = await fetch("/api/ble/msp01", { credentials: "same-origin", cache: "no-store" });
+
+        if (response.status === 401) {
+            window.location.replace("login.html");
+            return;
+        }
+        if (!response.ok) {
+            throw new Error("BLE request failed");
+        }
+
+        const data = await response.json();
+        showBleStatus(data.status);
+        showBleReadings(data);
+        showBleFooter(data);
+    } catch (error) {
+        showBleStatus("offline");
+    }
+}
+
+document.addEventListener("smartstore:languagechange", refreshBleSensor);
+refreshBleSensor();
+setInterval(refreshBleSensor, BLE_REFRESH_MS);

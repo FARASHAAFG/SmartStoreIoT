@@ -321,6 +321,17 @@
             sensor_alert_title: "{fridge} temperature alert",
             sensor_alert_body: "Temperature is {temperature} °C, above the {threshold} °C threshold at {time}.",
             sensor_alert_notification: "{fridge}: {temperature} °C is above the {threshold} °C threshold ({time}).",
+            ble_heading: "Store environment", ble_subtitle: "Minew MSP01 Bluetooth sensor, received through Pareto Anywhere",
+            ble_light: "Light", ble_motion: "Motion",
+            ble_status_connecting: "Connecting…", ble_status_online: "Live", ble_status_simulated: "Simulated data",
+            ble_status_offline: "Sensor offline", ble_status_not_found: "Sensor not found", ble_status_pareto: "Pareto Anywhere unreachable",
+            ble_light_dark: "Dark", ble_light_dim: "Dim", ble_light_bright: "Bright",
+            ble_motion_yes: "Detected", ble_motion_no: "None",
+            ble_last_motion: "Last motion at {time} · {count} today", ble_no_motion_yet: "No motion yet today",
+            ble_seen: "Sensor {device} · last packet {seconds} s ago", ble_battery: "battery {battery} %",
+            ble_help_not_found: "Pareto Anywhere doesn't hear {device}. Is the sensor on and near the Pi?",
+            ble_help_pareto: "Can't reach Pareto Anywhere on port 3001. Is it running?",
+            ble_motion_notification: "Motion detected in the store ({time}).",
 
             title_cart: "SmartStore | Shopping Cart", cart_eyebrow: "SELF CHECKOUT",
             cart_h1: "Your Shopping Cart",
@@ -497,6 +508,17 @@
             sensor_alert_title: "Alerte de température — {fridge}",
             sensor_alert_body: "La température est de {temperature} °C, au-dessus du seuil de {threshold} °C à {time}.",
             sensor_alert_notification: "{fridge} : {temperature} °C dépasse le seuil de {threshold} °C ({time}).",
+            ble_heading: "Environnement du magasin", ble_subtitle: "Capteur Bluetooth Minew MSP01, reçu par Pareto Anywhere",
+            ble_light: "Luminosité", ble_motion: "Mouvement",
+            ble_status_connecting: "Connexion…", ble_status_online: "En direct", ble_status_simulated: "Données simulées",
+            ble_status_offline: "Capteur hors ligne", ble_status_not_found: "Capteur introuvable", ble_status_pareto: "Pareto Anywhere injoignable",
+            ble_light_dark: "Sombre", ble_light_dim: "Tamisé", ble_light_bright: "Lumineux",
+            ble_motion_yes: "Détecté", ble_motion_no: "Aucun",
+            ble_last_motion: "Dernier mouvement à {time} · {count} aujourd’hui", ble_no_motion_yet: "Aucun mouvement aujourd’hui",
+            ble_seen: "Capteur {device} · dernier paquet il y a {seconds} s", ble_battery: "pile {battery} %",
+            ble_help_not_found: "Pareto Anywhere ne capte pas {device}. Le capteur est-il allumé et près du Pi ?",
+            ble_help_pareto: "Impossible de joindre Pareto Anywhere sur le port 3001. Est-il démarré ?",
+            ble_motion_notification: "Mouvement détecté dans le magasin ({time}).",
 
             title_cart: "SmartStore | Panier", cart_eyebrow: "CAISSE LIBRE-SERVICE",
             cart_h1: "Votre panier",
@@ -561,7 +583,7 @@
             msg_checkout_cancelled: "Paiement annulé. Vos articles numérisés restent dans le panier.",
             msg_ready_next: "Prêt pour le client suivant.",
         },
-    });
+        });
 
     window.SmartStore = {
         get lang() { return lang; },

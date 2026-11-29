@@ -39,6 +39,44 @@
 
         <section id="fridges" class="sensor-fridge-grid" aria-label="Fridge sensor readings"
                  data-i18n-aria-label="sensor_fridge_readings_aria"></section>
+
+        <!-- Phase 4: Minew MSP01 BLE sensor (store environment) -->
+        <section class="sensor-fridge-card sensor-ble-card" aria-labelledby="bleHeading">
+            <header class="sensor-fridge-heading">
+                <h2 id="bleHeading">
+                    <span class="sensor-fridge-number" aria-hidden="true">BLE</span>
+                    <span data-i18n="ble_heading">Store environment</span>
+                </h2>
+                <span id="bleStatus" class="sensor-badge sensor-status-waiting"
+                      data-i18n="ble_status_connecting">Connecting…</span>
+            </header>
+            <p class="sensor-ble-subtitle" data-i18n="ble_subtitle">
+                Minew MSP01 Bluetooth sensor, received through Pareto Anywhere
+            </p>
+
+            <div class="sensor-ble-grid">
+                <section class="sensor-metric-card">
+                    <h3 data-i18n="sensor_temperature">Temperature</h3>
+                    <p class="sensor-reading" id="bleTemperature">–</p>
+                </section>
+                <section class="sensor-metric-card">
+                    <h3 data-i18n="sensor_humidity">Humidity</h3>
+                    <p class="sensor-reading" id="bleHumidity">–</p>
+                </section>
+                <section class="sensor-metric-card">
+                    <h3 data-i18n="ble_light">Light</h3>
+                    <p class="sensor-reading" id="bleLight">–</p>
+                    <p class="sensor-ble-detail" id="bleLightLevel"></p>
+                </section>
+                <section class="sensor-metric-card" id="bleMotionCard">
+                    <h3 data-i18n="ble_motion">Motion</h3>
+                    <p class="sensor-reading" id="bleMotion">–</p>
+                    <p class="sensor-ble-detail" id="bleMotionDetail"></p>
+                </section>
+            </div>
+
+            <p id="bleSeen" class="sensor-connection-status"></p>
+        </section>
     </main>
 
     <div id="toasts" class="toasts" aria-live="polite"></div>
