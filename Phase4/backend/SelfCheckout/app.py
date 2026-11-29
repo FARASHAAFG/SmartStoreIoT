@@ -38,7 +38,7 @@ PRODUCT_FILE = BASE_DIR / "registered_products.json"
 
 
 # Initialize Flask
-app = Flask(__name__)
+app = Flask(__name__, instance_path=str(BASE_DIR / "instance"))
 
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY")
 

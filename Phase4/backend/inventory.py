@@ -18,8 +18,19 @@ import sqlite3
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from functools import wraps
+from io import BytesIO
 
-from flask import Blueprint, current_app, jsonify, request, session
+from flask import Blueprint, current_app, jsonify, request, send_file, session, url_for
+from werkzeug.exceptions import RequestEntityTooLarge
+
+from product_images import (
+    MAX_REQUEST_BYTES,
+    MAX_UPLOAD_BYTES,
+    image_path,
+    normalize_image,
+    placeholder_image,
+    store_image,
+)
 
 inventory = Blueprint("inventory", __name__)
 
@@ -323,6 +334,72 @@ def _record_reception(connection, product_id, epcs, received, note=None):
         (len(epcs), product_id),
     )
     return reception_id
+
+
+def _product_exists(product_id):
+    if product_id > 2**63 - 1:
+        return False
+    connection = _db()
+    try:
+        return connection.execute(
+            "SELECT 1 FROM products WHERE product_id = ?", (product_id,)
+        ).fetchone() is not None
+    finally:
+        connection.close()
+
+
+@inventory.post("/api/admin/products/<int:product_id>/image")
+@admin_only
+def upload_product_image(product_id):
+    if not _product_exists(product_id):
+        return _error("product_not_found", "Product not found.", 404)
+    if request.mimetype != "multipart/form-data":
+        return _error("image_required", "Send one image in the multipart image field.", 400)
+
+    configured_limit = request.max_content_length
+    request.max_content_length = (
+        min(configured_limit, MAX_REQUEST_BYTES) if configured_limit is not None else MAX_REQUEST_BYTES
+    )
+    try:
+        uploads = request.files.getlist("image")
+        if len(uploads) != 1 or set(request.files) != {"image"} or not uploads[0].filename:
+            return _error("image_required", "Send one image in the multipart image field.", 400)
+        data = uploads[0].read(MAX_UPLOAD_BYTES + 1)
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise RequestEntityTooLarge()
+    except RequestEntityTooLarge:
+        return _error("image_too_large", "Upload an image up to 5 MiB.", 413)
+
+    try:
+        image = normalize_image(data)
+    except ValueError as error:
+        return _error("invalid_image", str(error), 400)
+
+    try:
+        store_image(image_path(current_app, product_id), image)
+    except OSError:
+        current_app.logger.exception("Could not store product image %s", product_id)
+        return _error("server_error", "Could not save the product image.", 500)
+    return jsonify({"image_url": url_for("inventory.get_product_image", product_id=product_id)})
+
+
+@inventory.get("/api/products/<int:product_id>/image")
+def get_product_image(product_id):
+    if not _product_exists(product_id):
+        return _error("product_not_found", "Product not found.", 404)
+
+    try:
+        image = image_path(current_app, product_id).read_bytes()
+    except FileNotFoundError:
+        image = placeholder_image()
+    except OSError:
+        current_app.logger.exception("Could not read product image %s", product_id)
+        return _error("server_error", "Could not read the product image.", 500)
+
+    response = send_file(BytesIO(image), mimetype="image/jpeg", conditional=False)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @inventory.put("/api/admin/products/<int:product_id>")
