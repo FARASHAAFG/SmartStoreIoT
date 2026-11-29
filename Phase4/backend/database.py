@@ -106,6 +106,23 @@ def create_database():
         """)
 
         # ==========================================
+        # 5. FRIDGE TEMPERATURE THRESHOLDS
+        # ==========================================
+
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS thresholds (
+                fridge TEXT PRIMARY KEY,
+                threshold REAL NOT NULL
+            )
+        """)
+        cursor.execute(
+            "INSERT OR IGNORE INTO thresholds (fridge, threshold) VALUES ('Frig1', 25)"
+        )
+        cursor.execute(
+            "INSERT OR IGNORE INTO thresholds (fridge, threshold) VALUES ('Frig2', 25)"
+        )
+
+        # ==========================================
         # INDEXES
         # ==========================================
 
@@ -134,6 +151,36 @@ def create_database():
         connection.close()
 
 
+def get_threshold(fridge):
+    connection = sqlite3.connect(DATABASE_PATH)
+    try:
+        row = connection.execute(
+            "SELECT threshold FROM thresholds WHERE fridge = ?", (fridge,)
+        ).fetchone()
+        if not row:
+            raise ValueError(f"No temperature threshold configured for {fridge}.")
+        return row[0]
+    finally:
+        connection.close()
+
+
+def set_threshold(fridge, threshold):
+    connection = sqlite3.connect(DATABASE_PATH)
+    try:
+        cursor = connection.execute(
+            "UPDATE thresholds SET threshold = ? WHERE fridge = ?",
+            (threshold, fridge),
+        )
+        if cursor.rowcount != 1:
+            raise ValueError(f"No temperature threshold configured for {fridge}.")
+        connection.commit()
+    except sqlite3.Error:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
 # ==========================================
 # RUN DATABASE INITIALIZATION
 # ==========================================
@@ -142,7 +189,7 @@ if __name__ == "__main__":
     connection = sqlite3.connect(DATABASE_PATH)
     cursor = connection.cursor()
 
-    tables = ["users", "products", "transaction", "purchase_items"]
+    tables = ["users", "products", "transaction", "purchase_items", "thresholds"]
 
     for table in tables:
         print(f"\n--- {table} ---")

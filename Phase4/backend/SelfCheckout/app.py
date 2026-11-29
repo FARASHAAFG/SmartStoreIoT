@@ -8,7 +8,7 @@ from threading import RLock
 from decimal import Decimal, InvalidOperation
 from uuid import uuid4
 
-from flask import Flask, request, jsonify, send_from_directory, session
+from flask import Flask, request, jsonify, send_from_directory, session, redirect, abort
 
 # Locate the parent backend directory
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -72,6 +72,30 @@ def get_database_connection():
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
     return connection
+
+
+def _is_admin_user(user_id):
+    connection = get_database_connection()
+    try:
+        user = connection.execute(
+            "SELECT role FROM users WHERE user_id = ?", (user_id,)
+        ).fetchone()
+        return None if not user else user["role"] == 1
+    finally:
+        connection.close()
+
+
+def _sensor_page_denial():
+    user_id = session.get("user_id")
+    if user_id is None:
+        return redirect("/login.html")
+    is_admin = _is_admin_user(user_id)
+    if is_admin is None:
+        return redirect("/login.html")
+    if not is_admin:
+        return redirect("/account.html")
+    return None
+
 
 lock = RLock()
 
@@ -266,6 +290,25 @@ def register_page():
 @app.route("/account.html")
 def account_page():
     return send_from_directory(FRONTEND_DIR, "account.html")
+
+
+@app.route("/sensor.html")
+def sensor_page():
+    denial = _sensor_page_denial()
+    if denial:
+        return denial
+    response = send_from_directory(FRONTEND_DIR, "sensor.html")
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.route("/sensor.js")
+def sensor_javascript():
+    if _sensor_page_denial():
+        abort(403)
+    response = send_from_directory(FRONTEND_DIR, "sensor.js")
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.route("/account.js")

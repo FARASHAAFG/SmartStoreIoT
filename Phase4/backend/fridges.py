@@ -1,7 +1,9 @@
 
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, session
 from flask_cors import CORS
 from getpass import getpass
+from functools import wraps
+import os
 import paho.mqtt.client as mqtt
 import sqlite3
 import threading
@@ -13,7 +15,18 @@ import email_alert
 import hardware as h
 
 app = Flask(__name__)
-CORS(app)
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY")
+if not app.config["SECRET_KEY"]:
+    raise RuntimeError(
+        "Set SECRET_KEY to the same value used by SelfCheckout so sensor requests "
+        "can validate the administrator session."
+    )
+
+portal_origin = os.environ.get(
+    "SMARTSTORE_PORTAL_ORIGIN",
+    "http://172.20.10.10:5001",
+).rstrip("/")
+CORS(app, origins=[portal_origin], supports_credentials=True)
 
 readings = {
     "Frig1": {"temperature": None, "humidity": None},
@@ -25,6 +38,30 @@ alert_sent = {"Frig1": False, "Frig2": False}
 waiting_for_reply = {}
 
 last_alert = None
+
+
+def admin_required(function):
+    @wraps(function)
+    def wrapper(*args, **kwargs):
+        user_id = session.get("user_id")
+        if user_id is None:
+            return jsonify({"error": "Login required."}), 401
+
+        connection = sqlite3.connect(database.DATABASE_PATH)
+        try:
+            user = connection.execute(
+                "SELECT role FROM users WHERE user_id = ?", (user_id,)
+            ).fetchone()
+        finally:
+            connection.close()
+
+        if not user:
+            return jsonify({"error": "Login required."}), 401
+        if user[0] != 1:
+            return jsonify({"error": "Administrator access required."}), 403
+        return function(*args, **kwargs)
+
+    return wrapper
 
 
 # MQTT
@@ -112,6 +149,7 @@ def check_replies():
 
 # Routes for the dashboard
 @app.route("/status", methods=["GET"])
+@admin_required
 def get_status():
     return jsonify({
         "Frig1": readings["Frig1"],
@@ -126,6 +164,7 @@ def get_status():
 
 
 @app.route("/thresholds/<fridge>", methods=["PUT"])
+@admin_required
 def update_threshold(fridge):
     data = request.get_json(silent=True) or {}
     threshold = data.get("threshold")
@@ -154,6 +193,7 @@ def update_threshold(fridge):
 
 
 @app.route("/fan", methods=["POST"])
+@admin_required
 def set_fan():
     data = request.get_json(silent=True) or {}
 

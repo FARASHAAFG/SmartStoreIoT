@@ -110,7 +110,7 @@
         const nav = document.querySelector(".account-nav, .cart-nav");
         if (!nav) return;
 
-        nav.querySelectorAll("[data-admin-link]").forEach(el => el.remove());
+        nav.querySelectorAll("[data-admin-link],[data-fridge-link]").forEach(el => el.remove());
         if (!customer || customer.role !== 1) return;
 
         const link = document.createElement("a");
@@ -126,7 +126,21 @@
         S.setText(text, "nav_admin");
         link.appendChild(text);
 
-        nav.insertBefore(link, nav.querySelector("#logout-button") || null);
+        const fridgeLink = document.createElement("a");
+        fridgeLink.href = "sensor.html";
+        fridgeLink.setAttribute("data-fridge-link", "");
+        if (nav.querySelector("[data-lucide], svg")) {
+            const icon = document.createElement("i");
+            icon.setAttribute("data-lucide", "thermometer");
+            fridgeLink.appendChild(icon);
+        }
+        const fridgeText = document.createElement("span");
+        S.setText(fridgeText, "nav_fridge");
+        fridgeLink.appendChild(fridgeText);
+
+        const logoutButton = nav.querySelector("#logout-button");
+        nav.insertBefore(link, logoutButton || null);
+        nav.insertBefore(fridgeLink, logoutButton || null);
         if (window.lucide) window.lucide.createIcons();
     }
 

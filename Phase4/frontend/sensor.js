@@ -19,7 +19,16 @@ async function callBackend(path, options) {
         headers: { "Content-Type": "application/json" },
         method: options.method,
         body: options.body,
+        credentials: "include",
     });
+    if (response.status === 401) {
+        window.location.replace("login.html");
+        throw new Error("Login required.");
+    }
+    if (response.status === 403) {
+        window.location.replace("account.html");
+        throw new Error("Administrator access required.");
+    }
     const data = await response.json();
     if (!response.ok) {
         throw new Error(data.message || data.error || "Request failed.");
