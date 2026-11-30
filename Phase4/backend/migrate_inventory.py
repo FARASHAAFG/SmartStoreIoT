@@ -22,6 +22,16 @@ def migrate():
     connection.execute("PRAGMA foreign_keys = ON")
 
     try:
+        connection.execute("BEGIN IMMEDIATE")
+        product_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(products)")
+        }
+        if "taxable" not in product_columns:
+            connection.execute(
+                "ALTER TABLE products ADD COLUMN taxable "
+                "INTEGER NOT NULL DEFAULT 1 CHECK (taxable IN (0, 1))"
+            )
+
         connection.execute("""
             CREATE TABLE IF NOT EXISTS receptions (
                 reception_id  INTEGER PRIMARY KEY AUTOINCREMENT,

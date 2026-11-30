@@ -1529,6 +1529,21 @@ dialog label span {
     margin-bottom: 5px; 
 }
 
+dialog label.product-taxable {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.product-taxable input {
+    width: auto;
+    margin: 0;
+}
+
+dialog label.product-taxable span {
+    margin: 0;
+}
+
 dialog small { 
     display: block; 
     margin-top: 4px; 

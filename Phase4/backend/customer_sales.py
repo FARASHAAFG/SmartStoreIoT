@@ -936,6 +936,7 @@ def complete_sale():
         connection.execute("BEGIN IMMEDIATE")
 
         total_cents = 0
+        taxable_cents = 0
         sale_lines = []
         
         # Verify every RFID tag belongs to the correct product
@@ -984,7 +985,7 @@ def complete_sale():
 
             product = connection.execute(
                 """
-                SELECT product_id, name, price, stock
+                SELECT product_id, name, price, stock, taxable
                 FROM products
                 WHERE product_id = ?
                 """,
@@ -1023,6 +1024,8 @@ def complete_sale():
             )
 
             total_cents += line_cents
+            if product["taxable"]:
+                taxable_cents += line_cents
 
             sale_lines.append(
                 (product_id, quantity, float(price))
@@ -1031,11 +1034,12 @@ def complete_sale():
         
         # Calculate subtotal, taxes, and final total.
         subtotal = Decimal(total_cents) / 100
-        gst = (subtotal * Decimal("0.05")).quantize(
-        Decimal("0.01"), rounding=ROUND_HALF_UP
+        taxable_subtotal = Decimal(taxable_cents) / 100
+        gst = (taxable_subtotal * Decimal("0.05")).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
         )
-        qst = (subtotal * Decimal("0.09975")).quantize(
-        Decimal("0.01"), rounding=ROUND_HALF_UP
+        qst = (taxable_subtotal * Decimal("0.09975")).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
         )
         total = float(subtotal + gst + qst)
 

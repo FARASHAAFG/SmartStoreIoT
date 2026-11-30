@@ -42,6 +42,7 @@ const I18N = {
     empty_search: "No product matches your search.",
     form_add_title: "Add product", form_edit_title: "Edit product",
     f_name: "Name", f_category: "Category", f_producer: "Producer company", f_price: "Price",
+    f_taxable: "Taxable (GST and QST)", err_invalid_taxable: "Taxable must be checked or unchecked.",
     f_upc: "UPC (barcode)", f_upc_hint: "Scan the barcode or type up to 13 digits.",
     f_image: "Product image (optional)", f_image_hint: "JPEG, PNG, or WebP, up to 5 MiB.",
     btn_remove_image: "Remove image",
@@ -136,6 +137,7 @@ const I18N = {
     err_image_too_large: "Choisissez une image de 5 Mio maximum.",
     err_invalid_image: "Choisissez une image fixe JPEG, PNG ou WebP valide de 20 mégapixels maximum.",
     err_image_after_save: "Produit enregistré. Échec du téléversement : {message} Choisissez une autre image ou réessayez.",
+    f_taxable: "Taxable (TPS et TVQ)", err_invalid_taxable: "La case Taxable doit être cochée ou décochée.",
     f_upc: "UPC (code-barres)", f_upc_hint: "Scannez le code-barres ou saisissez jusqu’à 13 chiffres.",
     f_date: "Date de réception",
     tags_title: "Étiquettes RFID (EPC)",
@@ -558,6 +560,7 @@ function openProductForm(product = null) {
   resetNewCategoryBox();
   $("f-producer").value = product ? product.producer_company || "" : "";
   $("f-price").value = product ? product.price : "";
+  $("f-taxable").checked = product?.taxable ?? true;
   $("f-upc").value = product ? product.upc || "" : "";
   $("f-date-product").value = todayIso();
   $("f-date-product").max = todayIso();
@@ -632,6 +635,7 @@ productForm.addEventListener("submit", async e => {
     category: $("f-category").value,
     producer_company: $("f-producer").value,
     price: $("f-price").value,
+    taxable: $("f-taxable").checked,
     upc: $("f-upc").value,
   };
 

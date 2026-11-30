@@ -96,7 +96,7 @@ def clean_text(value, maximum=100):
 
 
 def parse_product_fields(data):
-    """Validate name/category/price/upc/producer. Returns (fields, error_tuple)."""
+    """Validate product fields. Returns (fields, error_tuple)."""
     name = clean_text(data.get("name"))
     if not name:
         return None, ("invalid_name", "Product name is required (max 100 characters).")
@@ -122,9 +122,13 @@ def parse_product_fields(data):
     except (InvalidOperation, ValueError, TypeError):
         return None, ("invalid_price", "Price must be a number between 0 and 100000.")
 
+    taxable = data.get("taxable")
+    if "taxable" in data and not isinstance(taxable, bool):
+        return None, ("invalid_taxable", "Taxable must be true or false.")
+
     return {
         "name": name, "category": category, "producer_company": producer,
-        "upc": upc, "price": price,
+        "upc": upc, "price": price, "taxable": taxable,
     }, None
 
 
@@ -176,7 +180,7 @@ def find_taken_epcs(connection, epcs):
 PRODUCT_SELECT = """
     SELECT
         p.product_id, p.name, p.category, p.price, p.upc, p.epc,
-        p.producer_company, p.stock,
+        p.producer_company, p.stock, p.taxable,
         COALESCE((SELECT SUM(quantity) FROM receptions r
                   WHERE r.product_id = p.product_id), 0) AS total_received,
         (SELECT MAX(date_received) FROM receptions r
@@ -189,6 +193,7 @@ PRODUCT_SELECT = """
 
 def product_dict(row):
     item = dict(row)
+    item["taxable"] = bool(item["taxable"])
     item["low_stock"] = item["stock"] <= LOW_STOCK_LIMIT
     return item
 
@@ -296,10 +301,10 @@ def create_product():
 
         cursor = connection.execute(
             """INSERT INTO products
-               (name, category, price, upc, epc, producer_company, stock)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+               (name, category, price, upc, epc, producer_company, stock, taxable)
+               VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, 1))""",
             (fields["name"], fields["category"], fields["price"], fields["upc"],
-             epcs[0], fields["producer_company"], 0),   # stock is added by the reception below
+             epcs[0], fields["producer_company"], 0, fields["taxable"]),   # stock is added by the reception below
         )
         product_id = cursor.lastrowid
         _record_reception(connection, product_id, epcs, received, "Initial stock")
@@ -443,9 +448,9 @@ def edit_product(product_id):
 
         connection.execute(
             """UPDATE products SET name=?, category=?, price=?, upc=?,
-               producer_company=? WHERE product_id=?""",
+               producer_company=?, taxable=COALESCE(?, taxable) WHERE product_id=?""",
             (fields["name"], fields["category"], fields["price"], fields["upc"],
-             fields["producer_company"], product_id),
+             fields["producer_company"], fields["taxable"], product_id),
         )
         connection.commit()
 

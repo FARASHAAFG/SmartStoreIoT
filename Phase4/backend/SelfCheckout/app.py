@@ -5,7 +5,7 @@ import sqlite3
 
 from pathlib import Path
 from threading import RLock
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from uuid import uuid4
 
 from flask import Flask, request, jsonify, send_from_directory, session, redirect, abort
@@ -198,14 +198,30 @@ def save_epc(epc):
 def get_cart_data():
     items = []
     subtotal = Decimal("0.00")
+    taxable_subtotal = Decimal("0.00")
+    product_ids = {products[epc]["product_id"] for epc in scanned_tags if epc in products}
+    current_products = {}
+    if product_ids:
+        marks = ",".join("?" for _ in product_ids)
+        connection = get_database_connection()
+        try:
+            current_products = {
+                row["product_id"]: row
+                for row in connection.execute(
+                    f"SELECT product_id, name, price, taxable FROM products WHERE product_id IN ({marks})",
+                    tuple(product_ids),
+                )
+            }
+        finally:
+            connection.close()
 
     for epc in scanned_tags:
-        product = products.get(epc)
-
+        scanned_product = products.get(epc)
+        product = current_products.get(scanned_product["product_id"]) if scanned_product else None
         if not product:
             continue
 
-        price = Decimal(str(product["price"]))
+        price = Decimal(str(product["price"])).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
         items.append({
             "product_id": product["product_id"],
@@ -216,12 +232,13 @@ def get_cart_data():
         })
 
         subtotal += price
+        if product["taxable"]:
+            taxable_subtotal += price
 
-    subtotal = subtotal.quantize(Decimal("0.01"))
-    gst = (subtotal * Decimal("0.05")).quantize(
+    gst = (taxable_subtotal * Decimal("0.05")).quantize(
         Decimal("0.01"), rounding="ROUND_HALF_UP"
     )
-    qst = (subtotal * Decimal("0.09975")).quantize(
+    qst = (taxable_subtotal * Decimal("0.09975")).quantize(
         Decimal("0.01"), rounding="ROUND_HALF_UP"
     )
     total = subtotal + gst + qst

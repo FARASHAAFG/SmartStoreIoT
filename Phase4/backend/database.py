@@ -64,6 +64,7 @@ def create_database():
                 upc TEXT UNIQUE,
                 epc TEXT UNIQUE,
                 producer_company TEXT,
+                taxable INTEGER NOT NULL DEFAULT 1 CHECK (taxable IN (0, 1)),
                 stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0)
             )
         """)
