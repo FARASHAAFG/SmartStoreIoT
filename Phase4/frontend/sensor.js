@@ -1,6 +1,8 @@
 "use strict";
 
-const BACKEND_URL = "http://172.20.10.10:5000";
+// The fridge app (Phase 2) runs on the same Pi, port 5000.
+// Using the page's own address works with localhost, raspberrypi.local or any hotspot IP.
+const BACKEND_URL = `${window.location.protocol}//${window.location.hostname}:5000`;
 const REFRESH_EVERY_MS = 3000;
 const THERMOMETER_MIN_C = -10;
 const THERMOMETER_MAX_C = 40;

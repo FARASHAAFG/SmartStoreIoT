@@ -211,7 +211,7 @@
     addMessages({
         en: {
             nav_home: "Home", nav_account: "My Account", nav_cart: "Shopping Cart",
-            nav_admin: "Inventory (admin)", nav_fridge: "Fridge",
+            nav_admin: "Inventory (admin)", nav_fridge: "Sensors",
             admin_label: "Administrator", nav_logout: "Log Out",
             home_signed_in: "Signed in as {name}", cart_greeting: "Welcome back, {name}!",
             btn_close: "Close", date_unavailable: "Date unavailable", total: "Total",
@@ -398,7 +398,7 @@
         },
         fr: {
             nav_home: "Accueil", nav_account: "Mon compte", nav_cart: "Panier",
-            nav_admin: "Inventaire (admin)", nav_fridge: "Réfrigération",
+            nav_admin: "Inventaire (admin)", nav_fridge: "Capteurs",
             admin_label: "Administrateur", nav_logout: "Se déconnecter",
             home_signed_in: "Connecté en tant que {name}", cart_greeting: "Bon retour, {name} !",
             btn_close: "Fermer", date_unavailable: "Date non disponible", total: "Total",

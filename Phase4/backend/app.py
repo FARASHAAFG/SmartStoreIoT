@@ -22,11 +22,15 @@ if not app.config["SECRET_KEY"]:
         "can validate the administrator session."
     )
 
-portal_origin = os.environ.get(
-    "SMARTSTORE_PORTAL_ORIGIN",
-    "http://172.20.10.10:5001",
-).rstrip("/")
-CORS(app, origins=[portal_origin], supports_credentials=True)
+# The store pages (SelfCheckout app, port 5001) call this app from the browser.
+# By default any address on port 5001 is accepted (localhost, raspberrypi.local, hotspot IP),
+# so nothing has to change when the Pi's IP changes. Set SMARTSTORE_PORTAL_ORIGIN to lock it down.
+portal_origin = os.environ.get("SMARTSTORE_PORTAL_ORIGIN")
+CORS(
+    app,
+    origins=[portal_origin.rstrip("/")] if portal_origin else [r"^https?://[^/]+:5001$"],
+    supports_credentials=True,
+)
 
 readings = {
     "Frig1": {"temperature": None, "humidity": None},

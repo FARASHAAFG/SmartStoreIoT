@@ -77,10 +77,10 @@ def _period_conditions(start_date, end_date, column):
     conditions = []
     parameters = []
     if start_date:
-        conditions.append(f"date({column}) >= ?")
+        conditions.append(f"date({column}, 'localtime') >= ?")
         parameters.append(start_date)
     if end_date:
-        conditions.append(f"date({column}) <= ?")
+        conditions.append(f"date({column}, 'localtime') <= ?")
         parameters.append(end_date)
     return conditions, parameters
 
