@@ -144,15 +144,93 @@
 .rp-print-title { display: none; }
 .rp-loading { opacity: .55; transition: opacity .2s; }
 
+/* "Save as PDF" options dialog */
+.rp-pdf-group { border: 1px solid var(--border-color); border-radius: 12px; padding: 12px 14px 4px; margin-bottom: 12px; min-width: 0; }
+.rp-pdf-group legend { font-weight: 700; font-size: .8125rem; color: var(--brand-green-dark); padding: 0 6px; }
+.rp-pdf-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0 14px; }
+.rp-pdf-check { display: flex !important; align-items: center; gap: 10px; font-weight: 500 !important; cursor: pointer; }
+.rp-pdf-check input { width: auto; padding: 0; flex: none; accent-color: var(--brand-green); }
+.rp-pdf-check span { margin: 0 !important; }
+.rp-pdf-check[hidden] { display: none !important; }
+#dlg-pdf .dlg-actions { flex-wrap: wrap; margin-top: 14px; }
+#dlg-pdf .dlg-actions #pdf-reset { margin-right: auto; }
+
+/* ---------- Print / "Save as PDF" ---------- */
+@page { size: landscape; margin: 12mm; }
+
 @media print {
+    /* Keep background colours (level pills, stock bars, header shading). Browsers drop them by default. */
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+    /* Always print with the light theme and a fixed text size, whatever the screen is set to.
+       (html[...] beats the plain [data-theme="dark"] rules in style.css and above.) */
+    html, html[data-theme="dark"] {
+        font-size: 11pt !important;
+        --surface-bg: #ffffff; --surface-subtle: #f8fafc; --surface-accent: #f0fdf4;
+        --surface-accent-hover: #dcfce7; --surface-muted: #e2e8f0;
+        --text-primary: #1f2937; --text-heading: #1e293b; --text-secondary: #475569; --text-muted: #64748b;
+        --brand-green: #16a34a; --brand-green-dark: #166534; --brand-border-subtle: #bbf7d0;
+        --border-color: #cbd5e1; --border-light: #e2e8f0; --input-border: #cbd5e1;
+        --danger-bg: #fef2f2; --danger-text: #dc2626;
+        --rp-ok: #16a34a; --rp-mid: #eab308; --rp-low: #ef4444; --rp-out: #991b1b;
+        --rp-new: #16a34a; --rp-ret: #0284c7;
+    }
+
     /* style.css hides everything except the receipt when printing: undo that here */
     .rp-page * { visibility: visible; }
-    body { background: #fff !important; color: #000; padding: 0; }
-    .adm-nav, .rp-tabs, .rp-filters, .rp-export, .rp-toolbar, .rp-thr, .rp-hint, .qol-toolbar, .toasts, #thr-list { display: none !important; }
-    .rp-print-title { display: block; font-weight: 700; font-size: 16px; margin-bottom: 12px; }
-    .rp-card, .stat { break-inside: avoid; box-shadow: none; }
-    .rp-scroll { max-height: none; overflow: visible; }
+    body { background: #fff !important; color: #000; padding: 0; min-height: 0; }
+    .adm-header { margin-bottom: 10px; }
+    .adm-nav, .rp-tabs, .rp-filters, .rp-export, .rp-toolbar, .rp-thr, .rp-hint, .qol-toolbar, .toasts, #thr-list,
+    .rp-card:has(#thr-list) { display: none !important; }
+    .rp-print-title { display: block; font-weight: 700; font-size: 12pt; margin-bottom: 12px; }
+
+    /* cards may split across pages (the inventory table is long); small blocks and rows may not */
+    .rp-card { box-shadow: none; break-inside: auto; }
+    .stat, .rp-extreme, .rp-donut-wrap { break-inside: avoid; box-shadow: none !important; }
+
+    /* tables: no scrollbar, no clipping, wrap long text, repeat the header on every page */
+    .table-wrap, .table-wrap.rp-scroll, .rp-scroll { overflow: visible !important; max-height: none !important; box-shadow: none; }
+    .rp-page table { font-size: 9.5pt; }
+    .rp-page th, .rp-page td { white-space: normal; padding: 6px 8px; }
+    .rp-page thead { display: table-header-group; }
+    .rp-page tr { break-inside: avoid; }
+    .rp-qty { min-width: 0; }
+    .rp-meter { min-width: 40px; }
+
     .rp-details[open] summary, .rp-details summary { display: none; }
     .rp-details > * { display: block; }
+
+    /* ---- options chosen in the PDF dialog (classes set on <html> by reports.js) ---- */
+    dialog { display: none !important; }
+
+    html.pr-text-small body { zoom: .85; }
+    html.pr-text-large body { zoom: 1.2; }
+
+    html.pr-hide-stats .adm-main .stats { display: none !important; }
+    html.pr-hide-charts .rp-card:has(#inv-donut),
+    html.pr-hide-charts .rp-card:has(#sales-line),
+    html.pr-hide-charts .rp-card:has(#cust-donut),
+    html.pr-hide-charts .rp-card:has(#cust-columns),
+    html.pr-hide-charts #sales-bars,
+    html.pr-hide-charts h3.rp-sub:has(+ #sales-bars) { display: none !important; }
+    html.pr-hide-tables .rp-card:has(.table-wrap) { display: none !important; }
+    html.pr-no-daily .rp-details { display: none !important; }
+    html.pr-no-heading .rp-print-title { display: none !important; }
+    html.pr-only-low #inv-rows tr.rp-lvl-ok,
+    html.pr-only-low #inv-rows tr.rp-lvl-moderate { display: none !important; }
+
+    /* black and white: swap the palette for greys (pills keep their text labels) */
+    html.pr-bw {
+        --brand-green: #374151; --brand-green-dark: #111827; --brand-border-subtle: #d1d5db;
+        --surface-accent: #f3f4f6; --surface-accent-hover: #e5e7eb; --surface-muted: #e5e7eb;
+        --danger-bg: #f3f4f6; --danger-text: #111827;
+        --rp-ok: #9ca3af; --rp-mid: #6b7280; --rp-low: #374151; --rp-out: #000000;
+        --rp-new: #374151; --rp-ret: #9ca3af; --rp-guest: #d1d5db;
+    }
+    html.pr-bw .adm-main .stat strong,
+    html.pr-bw .adm-main .stat.stat-warn strong,
+    html.pr-bw .adm-main .stat.stat-bad strong { color: #111827 !important; }
+    html.pr-bw .rp-pill.moderate { color: #fff; }
+    html.pr-bw .rp-pill.ok { color: #111827; }
 }
 @media (prefers-reduced-motion: reduce) { .rp-live::before, .rp-flash { animation: none; } }

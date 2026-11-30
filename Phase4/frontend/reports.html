@@ -204,6 +204,59 @@
     <a href="login.html" data-i18n="go_login">Log in</a>
 </p>
 
+<!-- "Save as PDF" options -->
+<dialog id="dlg-pdf" aria-labelledby="pdf-title">
+    <form id="form-pdf" novalidate>
+        <h2 id="pdf-title" data-i18n="rp_pdf_title">PDF options</h2>
+        <p class="rp-hint" data-i18n="rp_pdf_sub">Choose what goes into the report. Your choices are remembered.</p>
+
+        <fieldset class="rp-pdf-group">
+            <legend data-i18n="rp_pdf_layout">Layout</legend>
+            <div class="rp-pdf-row">
+                <label><span data-i18n="rp_pdf_orient">Orientation</span>
+                    <select id="pdf-orientation">
+                        <option value="landscape" data-i18n="rp_pdf_landscape">Landscape</option>
+                        <option value="portrait" data-i18n="rp_pdf_portrait">Portrait</option>
+                    </select></label>
+                <label><span data-i18n="rp_pdf_paper">Paper size</span>
+                    <select id="pdf-paper">
+                        <option value="letter" data-i18n="rp_pdf_letter">Letter</option>
+                        <option value="a4" data-i18n="rp_pdf_a4">A4</option>
+                    </select></label>
+                <label><span data-i18n="rp_pdf_text">Text size</span>
+                    <select id="pdf-text">
+                        <option value="small" data-i18n="rp_pdf_small">Small</option>
+                        <option value="normal" data-i18n="rp_pdf_normal">Normal</option>
+                        <option value="large" data-i18n="rp_pdf_large">Large</option>
+                    </select></label>
+                <label><span data-i18n="rp_pdf_colors">Colors</span>
+                    <select id="pdf-color">
+                        <option value="color" data-i18n="rp_pdf_color">Color</option>
+                        <option value="bw" data-i18n="rp_pdf_bw">Black and white (saves ink)</option>
+                    </select></label>
+            </div>
+        </fieldset>
+
+        <fieldset class="rp-pdf-group">
+            <legend data-i18n="rp_pdf_content">Include</legend>
+            <label class="rp-pdf-check"><input type="checkbox" id="pdf-stats"><span data-i18n="rp_pdf_stats">Summary cards</span></label>
+            <label class="rp-pdf-check"><input type="checkbox" id="pdf-charts"><span data-i18n="rp_pdf_charts">Charts</span></label>
+            <label class="rp-pdf-check"><input type="checkbox" id="pdf-tables"><span data-i18n="rp_pdf_tables">Tables</span></label>
+            <label class="rp-pdf-check" id="pdf-row-daily"><input type="checkbox" id="pdf-daily"><span data-i18n="rp_pdf_daily">Day-by-day table</span></label>
+            <label class="rp-pdf-check" id="pdf-row-onlyLow"><input type="checkbox" id="pdf-onlyLow"><span data-i18n="rp_pdf_only_low">Only products that need restocking (low or out of stock)</span></label>
+            <label class="rp-pdf-check"><input type="checkbox" id="pdf-heading"><span data-i18n="rp_pdf_heading">Title line (report name, period, date)</span></label>
+        </fieldset>
+
+        <small data-i18n="rp_pdf_hint">Your browser's print window opens next. Choose “Save as PDF” as the destination.</small>
+
+        <div class="dlg-actions">
+            <button type="button" class="btn btn-ghost" id="pdf-reset" data-i18n="rp_pdf_reset">Reset</button>
+            <button type="button" class="btn btn-ghost" data-close data-i18n="rp_pdf_cancel">Cancel</button>
+            <button type="submit" class="btn btn-primary" data-i18n="rp_pdf_go">Save as PDF</button>
+        </div>
+    </form>
+</dialog>
+
 <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
 <script src="reports.js"></script>
 </body>

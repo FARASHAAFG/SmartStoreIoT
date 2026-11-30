@@ -14,6 +14,16 @@ const I18N = {
     rp_p_today: "Today", rp_p_7: "Last 7 days", rp_p_30: "Last 30 days", rp_p_month: "This month", rp_p_lastmonth: "Last month",
     rp_from: "From", rp_to: "To", rp_day: "Single day", rp_category: "Category", rp_all_categories: "All categories",
     rp_refresh: "Refresh", rp_export_csv: "Export CSV", rp_export_pdf: "Save as PDF",
+    rp_pdf_title: "PDF options", rp_pdf_sub: "Choose what goes into the report. Your choices are remembered.",
+    rp_pdf_layout: "Layout", rp_pdf_orient: "Orientation", rp_pdf_landscape: "Landscape", rp_pdf_portrait: "Portrait",
+    rp_pdf_paper: "Paper size", rp_pdf_letter: "Letter", rp_pdf_a4: "A4",
+    rp_pdf_text: "Text size", rp_pdf_small: "Small", rp_pdf_normal: "Normal", rp_pdf_large: "Large",
+    rp_pdf_colors: "Colors", rp_pdf_color: "Color", rp_pdf_bw: "Black and white (saves ink)",
+    rp_pdf_content: "Include", rp_pdf_stats: "Summary cards", rp_pdf_charts: "Charts", rp_pdf_tables: "Tables",
+    rp_pdf_daily: "Day-by-day table", rp_pdf_heading: "Title line (report name, period, date)",
+    rp_pdf_only_low: "Only products that need restocking (low or out of stock)", rp_pdf_low_note: "Products to restock only",
+    rp_pdf_reset: "Reset", rp_pdf_cancel: "Cancel", rp_pdf_go: "Save as PDF",
+    rp_pdf_hint: "Your browser's print window opens next. Choose “Save as PDF” as the destination.",
     rp_none: "Nothing matches.", rp_loading_err: "Could not load the report.",
     rp_period: "{a} – {b}", rp_generated: "Generated {when}",
     /* inventory */
@@ -61,6 +71,16 @@ const I18N = {
     rp_p_today: "Aujourd’hui", rp_p_7: "7 derniers jours", rp_p_30: "30 derniers jours", rp_p_month: "Ce mois-ci", rp_p_lastmonth: "Mois dernier",
     rp_from: "Du", rp_to: "Au", rp_day: "Journée précise", rp_category: "Catégorie", rp_all_categories: "Toutes les catégories",
     rp_refresh: "Actualiser", rp_export_csv: "Exporter en CSV", rp_export_pdf: "Enregistrer en PDF",
+    rp_pdf_title: "Options du PDF", rp_pdf_sub: "Choisissez le contenu du rapport. Vos choix sont mémorisés.",
+    rp_pdf_layout: "Mise en page", rp_pdf_orient: "Orientation", rp_pdf_landscape: "Paysage", rp_pdf_portrait: "Portrait",
+    rp_pdf_paper: "Format du papier", rp_pdf_letter: "Lettre", rp_pdf_a4: "A4",
+    rp_pdf_text: "Taille du texte", rp_pdf_small: "Petite", rp_pdf_normal: "Normale", rp_pdf_large: "Grande",
+    rp_pdf_colors: "Couleurs", rp_pdf_color: "En couleur", rp_pdf_bw: "Noir et blanc (économise l’encre)",
+    rp_pdf_content: "Contenu", rp_pdf_stats: "Cartes récapitulatives", rp_pdf_charts: "Graphiques", rp_pdf_tables: "Tableaux",
+    rp_pdf_daily: "Tableau jour par jour", rp_pdf_heading: "Ligne de titre (nom du rapport, période, date)",
+    rp_pdf_only_low: "Seulement les produits à réapprovisionner (stock bas ou épuisé)", rp_pdf_low_note: "Produits à réapprovisionner seulement",
+    rp_pdf_reset: "Réinitialiser", rp_pdf_cancel: "Annuler", rp_pdf_go: "Enregistrer en PDF",
+    rp_pdf_hint: "La fenêtre d’impression du navigateur s’ouvrira ensuite. Choisissez « Enregistrer au format PDF » comme destination.",
     rp_none: "Aucun résultat.", rp_loading_err: "Impossible de charger le rapport.",
     rp_period: "{a} – {b}", rp_generated: "Généré le {when}",
     rp_inv_levels: "Niveaux de stock", rp_thr_title: "Seuils d’alerte de stock bas",
@@ -580,15 +600,93 @@ $("btn-csv").addEventListener("click", () => {
   }
 });
 
-// "Save as PDF" = the browser's print dialog (choose "Save as PDF"). Print rules are in reports.css.
-$("btn-pdf").addEventListener("click", () => window.print());
-window.addEventListener("beforeprint", () => {
-  const d = state.data[state.tab];
-  const title = t("rp_tab_" + state.tab);
-  const period = d && d.start_date ? " · " + periodText(d.start_date, d.end_date) : "";
-  $("rp-print-title").textContent = `SmartStore — ${title}${period} · ${t("rp_generated", { when: new Date().toLocaleString(SmartStore.lang === "fr" ? "fr-CA" : "en-CA") })}`;
-  document.querySelectorAll(".rp-details").forEach(el => { el.open = true; });
+/* ---------- "Save as PDF" options ----------
+   The button opens a small dialog; the chosen options are remembered (localStorage) and applied as
+   "pr-*" classes on <html> only while printing. The print rules are in reports.css. */
+
+const PDF_KEY = "smartstore-pdf-options";
+const PDF_CHOICES = {
+  orientation: ["landscape", "portrait"], paper: ["letter", "a4"],
+  text: ["small", "normal", "large"], color: ["color", "bw"],
+};
+const PDF_FLAGS = { stats: true, charts: true, tables: true, daily: true, heading: true, onlyLow: false };
+const PDF_DEFAULTS = { orientation: "landscape", paper: "letter", text: "normal", color: "color", ...PDF_FLAGS };
+
+function cleanPdfOptions(raw) {            // never trust stored values
+  const out = { ...PDF_DEFAULTS };
+  if (!raw || typeof raw !== "object") return out;
+  for (const [key, allowed] of Object.entries(PDF_CHOICES)) if (allowed.includes(raw[key])) out[key] = raw[key];
+  for (const key of Object.keys(PDF_FLAGS)) if (typeof raw[key] === "boolean") out[key] = raw[key];
+  return out;
+}
+
+let pdfOptions = (() => {
+  try { return cleanPdfOptions(JSON.parse(localStorage.getItem(PDF_KEY))); } catch (e) { return { ...PDF_DEFAULTS }; }
+})();
+
+function fillPdfForm(o) {
+  Object.keys(PDF_CHOICES).forEach(k => { $("pdf-" + k).value = o[k]; });
+  Object.keys(PDF_FLAGS).forEach(k => { $("pdf-" + k).checked = o[k]; });
+}
+
+function readPdfForm() {
+  const raw = {};
+  Object.keys(PDF_CHOICES).forEach(k => { raw[k] = $("pdf-" + k).value; });
+  Object.keys(PDF_FLAGS).forEach(k => { raw[k] = $("pdf-" + k).checked; });
+  return cleanPdfOptions(raw);
+}
+
+function openPdfDialog() {
+  fillPdfForm(pdfOptions);
+  $("pdf-row-daily").hidden = state.tab !== "customers";      // only the Customers tab has this table
+  $("pdf-row-onlyLow").hidden = state.tab !== "inventory";    // only the Inventory tab has stock levels
+  $("dlg-pdf").showModal();
+}
+
+function applyPrintOptions() {
+  const o = pdfOptions, root = document.documentElement;
+  let style = $("pdf-page-style");
+  if (!style) { style = document.createElement("style"); style.id = "pdf-page-style"; document.head.appendChild(style); }
+  style.textContent = `@page { size: ${o.paper === "a4" ? "A4" : "letter"} ${o.orientation}; margin: 12mm; }`;
+  root.classList.toggle("pr-hide-stats", !o.stats);
+  root.classList.toggle("pr-hide-charts", !o.charts);
+  root.classList.toggle("pr-hide-tables", !o.tables);
+  root.classList.toggle("pr-no-daily", !o.daily);
+  root.classList.toggle("pr-no-heading", !o.heading);
+  root.classList.toggle("pr-only-low", o.onlyLow && state.tab === "inventory");
+  root.classList.toggle("pr-bw", o.color === "bw");
+  root.classList.remove("pr-text-small", "pr-text-large");
+  if (o.text !== "normal") root.classList.add("pr-text-" + o.text);
+}
+
+function clearPrintOptions() {
+  const root = document.documentElement;
+  [...root.classList].filter(c => c.startsWith("pr-")).forEach(c => root.classList.remove(c));
+  const style = $("pdf-page-style");
+  if (style) style.textContent = "";
+}
+
+$("btn-pdf").addEventListener("click", openPdfDialog);
+$("pdf-reset").addEventListener("click", () => fillPdfForm(PDF_DEFAULTS));
+$("dlg-pdf").querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => $("dlg-pdf").close()));
+$("form-pdf").addEventListener("submit", event => {
+  event.preventDefault();
+  pdfOptions = readPdfForm();
+  try { localStorage.setItem(PDF_KEY, JSON.stringify(pdfOptions)); } catch (e) { /* private mode: just don't remember */ }
+  $("dlg-pdf").close();
+  setTimeout(() => window.print(), 100);                       // let the dialog disappear first
 });
+
+window.addEventListener("beforeprint", () => {                  // also runs for Ctrl+P
+  applyPrintOptions();
+  const d = state.data[state.tab];
+  const period = d && d.start_date ? " · " + periodText(d.start_date, d.end_date) : "";
+  const note = pdfOptions.onlyLow && state.tab === "inventory" ? " · " + t("rp_pdf_low_note") : "";
+  const when = new Date().toLocaleString(SmartStore.lang === "fr" ? "fr-CA" : "en-CA");
+  $("rp-print-title").textContent = `SmartStore — ${t("rp_tab_" + state.tab)}${period}${note} · ${t("rp_generated", { when })}`;
+  document.querySelectorAll(".rp-details").forEach(el => { el.open = pdfOptions.daily; });
+});
+window.addEventListener("afterprint", clearPrintOptions);
 
 document.addEventListener("smartstore:languagechange", () => {
   SmartStore.apply();
