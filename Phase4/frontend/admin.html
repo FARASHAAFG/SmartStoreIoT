@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title data-i18n="title_admin">SmartStore | Inventory</title>
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="admin.css">
 
     <script src="i18n.js"></script>
     <script src="qol.js"></script>
@@ -36,6 +37,14 @@
     <section class="toolbar">
         <input type="search" id="search" data-i18n-placeholder="search_ph"
                placeholder="Search name, category, UPC…" autocomplete="off">
+        <select id="filter-level" aria-label="Stock level">
+            <option value="" data-i18n="rp_all_levels">All levels</option>
+            <option value="low" data-i18n="rp_lvl_low">Low</option>
+            <option value="moderate" data-i18n="rp_lvl_moderate">Moderate</option>
+            <option value="ok" data-i18n="rp_lvl_ok">OK</option>
+            <option value="out" data-i18n="rp_lvl_out">Out of stock</option>
+        </select>
+        <select id="filter-cat" aria-label="Category"></select>
         <button type="button" id="btn-receive" class="btn btn-outline" data-i18n="btn_receive">Receive stock</button>
         <button type="button" id="btn-card" class="btn btn-outline" data-i18n="btn_card">Link membership card</button>
         <button type="button" id="btn-add" class="btn btn-primary" data-i18n="btn_add">Add product</button>
@@ -74,8 +83,21 @@
         <div class="grid2">
             <label><span data-i18n="f_name">Name</span>
                 <input id="f-name" maxlength="100" required></label>
-            <label><span data-i18n="f_category">Category</span>
-                <input id="f-category" maxlength="60" required></label>
+
+            <div>
+                <label><span data-i18n="f_category">Category</span>
+                    <select id="f-category" required></select>
+                </label>
+                <div class="cat-add-row">
+                    <button type="button" class="btn btn-outline btn-sm" id="btn-toggle-cat" data-i18n="btn_add_category">+ Add category</button>
+                </div>
+                <div class="cat-new-box" id="new-cat-box" hidden>
+                    <input type="text" id="f-new-category" maxlength="60" autocomplete="off"
+                           data-i18n-placeholder="new_cat_ph" placeholder="New category name">
+                    <button type="button" class="btn btn-primary btn-sm" id="btn-create-cat" data-i18n="btn_create_cat">Add</button>
+                </div>
+            </div>
+
             <label><span data-i18n="f_producer">Producer company</span>
                 <input id="f-producer" maxlength="100" required></label>
             <label><span data-i18n="f_price">Price</span>

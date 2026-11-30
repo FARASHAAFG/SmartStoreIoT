@@ -27,7 +27,13 @@ const I18N = {
     stat_products: "Products", stat_units: "Units in stock", stat_low: "Low stock",
     stat_out: "Out of stock", stat_value: "Stock value",
     search_ph: "Search name, category, UPC…",
+    rp_all_categories: "All categories", rp_all_levels: "All levels",
+    rp_lvl_ok: "OK", rp_lvl_moderate: "Moderate", rp_lvl_low: "Low", rp_lvl_out: "Out of stock",
     btn_add: "Add product", btn_receive: "Receive stock",
+    btn_add_category: "+ Add category", btn_create_cat: "Add",
+    new_cat_ph: "New category name", select_cat_ph: "Select a category…",
+    err_cat_empty: "Enter a category name.", err_cat_exists: "That category already exists.",
+    ok_cat_added: "Category “{name}” added.",
     col_name: "Name", col_category: "Category", col_producer: "Producer", col_upc: "UPC",
     col_price: "Price", col_stock: "Stock", col_last: "Last received", col_actions: "Actions",
     act_receive: "Receive", act_history: "History", act_edit: "Edit", act_delete: "Delete",
@@ -108,7 +114,13 @@ const I18N = {
     stat_products: "Produits", stat_units: "Unités en stock", stat_low: "Stock faible",
     stat_out: "Rupture de stock", stat_value: "Valeur du stock",
     search_ph: "Rechercher nom, catégorie, UPC…",
+    rp_all_categories: "Toutes les catégories", rp_all_levels: "Tous les niveaux",
+    rp_lvl_ok: "Bon", rp_lvl_moderate: "Modéré", rp_lvl_low: "Bas", rp_lvl_out: "Épuisé",
     btn_add: "Ajouter un produit", btn_receive: "Réceptionner du stock",
+    btn_add_category: "+ Ajouter une catégorie", btn_create_cat: "Ajouter",
+    new_cat_ph: "Nom de la nouvelle catégorie", select_cat_ph: "Choisir une catégorie…",
+    err_cat_empty: "Entrez un nom de catégorie.", err_cat_exists: "Cette catégorie existe déjà.",
+    ok_cat_added: "Catégorie « {name} » ajoutée.",
     col_name: "Nom", col_category: "Catégorie", col_producer: "Fabricant", col_upc: "UPC",
     col_price: "Prix", col_stock: "Stock", col_last: "Dernière réception", col_actions: "Actions",
     act_receive: "Réceptionner", act_history: "Historique", act_edit: "Modifier", act_delete: "Supprimer",
@@ -169,7 +181,6 @@ const I18N = {
   },
 };
 
-// Language handling is shared with every other page (i18n.js).
 SmartStore.addMessages(I18N);
 const t = SmartStore.t;
 
@@ -208,10 +219,14 @@ function normalizeEpc(value) {
   return /^[0-9A-F]{1,24}$/.test(epc) ? epc : null;
 }
 
-/* Turn a server error body into a readable message: translated when the server
-   sends a known error code, else the server's own text, else a generic message
-   that includes the HTTP status so the cause can be found (e.g. 404 = route missing,
-   500 = see the Flask console). */
+function escText(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function escAttr(s) {
+  return escText(s);
+}
+
 function errorText(body, status) {
   if (body && body.code && I18N.en["err_" + body.code]) {
     const x = body.detail || (body.epcs && body.epcs[0]) || "";
@@ -290,8 +305,6 @@ function createTagPicker(root) {
   addBtn.addEventListener("click", addTyped);
   input.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); addTyped(); } });
 
-  /* The reader script posts every tag it sees to /api/scan, which records it in
-     /api/rfid/discovered. New tags = discovered minus EPCs already in the database. */
   async function refreshPanel() {
     try {
       const [seen, used] = await Promise.all([
@@ -338,33 +351,93 @@ function createTagPicker(root) {
 /* ---------- state ---------- */
 
 let products = [];
-let editingId = null;        // product being edited, null = adding
-let receivingProduct = null; // product chosen in the receive dialog
+let customCategories = [];
+let editingId = null;
+let receivingProduct = null;
 let deleteTarget = null;
 let searchTimer = null;
 
 const productTags = createTagPicker($("tags-product"));
 const receiveTags = createTagPicker($("tags-receive"));
 
+/* ---------- categories & filtering (matches reports.js) ---------- */
+
+function getStockLevel(p) {
+  if (p.stock <= 0) return "out";
+  if (p.low_stock) return "low";
+  if (p.stock <= 10) return "moderate";
+  return "ok";
+}
+
+function getAllCategories() {
+  const set = new Set(customCategories);
+  products.forEach(p => {
+    if (p.category && p.category.trim()) set.add(p.category.trim());
+  });
+  return [...set].sort((a, b) => a.localeCompare(b, SmartStore.lang === "fr" ? "fr" : "en", { sensitivity: "base" }));
+}
+
+function renderFilterCategories() {
+  const select = $("filter-cat");
+  const keep = select.value;
+  const cats = getAllCategories();
+  select.innerHTML = `<option value="">${t("rp_all_categories")}</option>` +
+    cats.map(c => `<option value="${escAttr(c)}">${escText(c)}</option>`).join("");
+  select.value = cats.includes(keep) ? keep : "";
+}
+
+function renderFormCategories(selectedValue = "") {
+  const select = $("f-category");
+  const cats = getAllCategories();
+  const placeholder = `<option value="" disabled ${!selectedValue ? "selected" : ""}>${escText(t("select_cat_ph"))}</option>`;
+  const options = cats.map(c => `<option value="${escAttr(c)}">${escText(c)}</option>`).join("");
+  select.innerHTML = placeholder + options;
+  if (selectedValue && cats.includes(selectedValue)) {
+    select.value = selectedValue;
+  } else {
+    select.value = "";
+  }
+}
+
+function filteredProducts() {
+  const q = $("search").value.trim().toLowerCase();
+  const level = $("filter-level").value;
+  const cat = $("filter-cat").value;
+
+  return products.filter(p => {
+    const matchesSearch = !q ||
+      (p.name || "").toLowerCase().includes(q) ||
+      (p.category || "").toLowerCase().includes(q) ||
+      (p.upc || "").toLowerCase().includes(q) ||
+      (p.producer_company || "").toLowerCase().includes(q);
+    const matchesLevel = !level || getStockLevel(p) === level;
+    const matchesCat = !cat || (p.category || "") === cat;
+    return matchesSearch && matchesLevel && matchesCat;
+  });
+}
+
 /* ---------- dashboard ---------- */
 
 async function loadProducts() {
-  const query = $("search").value.trim();
-  const data = await api("/admin/products" + (query ? "?q=" + encodeURIComponent(query) : ""));
-  products = data.products;
+  const data = await api("/admin/products");
+  products = data.products || [];
 
   $("stat-products").textContent = data.summary.product_count;
   $("stat-units").textContent = data.summary.units_in_stock;
   $("stat-low").textContent = data.summary.low_stock_count;
   $("stat-out").textContent = data.summary.out_of_stock_count;
   $("stat-value").textContent = money(data.summary.stock_value);
-  renderRows(query);
+
+  renderFilterCategories();
+  renderRows();
 }
 
-function renderRows(query = "") {
+function renderRows() {
+  const rows = filteredProducts();
   const body = $("product-rows");
+  const hasFilter = Boolean($("search").value.trim() || $("filter-level").value || $("filter-cat").value);
 
-  body.replaceChildren(...products.map(p => {
+  body.replaceChildren(...rows.map(p => {
     const out = p.stock === 0;
     const badge = out
       ? h("span", { class: "badge badge-out" }, t("badge_out"))
@@ -390,8 +463,8 @@ function renderRows(query = "") {
   }));
 
   const note = $("empty-note");
-  note.hidden = products.length > 0;
-  note.textContent = query ? t("empty_search") : t("empty");
+  note.hidden = rows.length > 0;
+  note.textContent = hasFilter ? t("empty_search") : t("empty");
 }
 
 /* ---------- add / edit ---------- */
@@ -436,6 +509,11 @@ function setProductBusy(busy) {
   productSave.disabled = productCancel.disabled = imageInput.disabled = removeImageButton.disabled = busy;
 }
 
+function resetNewCategoryBox() {
+  $("new-cat-box").hidden = true;
+  $("f-new-category").value = "";
+}
+
 productImage.addEventListener("error", () => {
   if (previewUrl && editingId) {
     releasePreview();
@@ -448,6 +526,7 @@ imageInput.addEventListener("change", () => showProductImage(editingId));
 productDialog.addEventListener("close", () => {
   releasePreview();
   productImage.removeAttribute("src");
+  resetNewCategoryBox();
 });
 
 removeImageButton.addEventListener("click", async () => {
@@ -459,7 +538,7 @@ removeImageButton.addEventListener("click", async () => {
     imageInput.value = "";
     refreshProductImage(editingId);
     showProductImage(editingId);
-    renderRows($("search").value.trim());
+    renderRows();
     toast(t("ok_image_removed"));
   } catch (err) {
     $("product-error").textContent = err.message;
@@ -475,7 +554,8 @@ function openProductForm(product = null) {
   editingId = product ? product.product_id : null;
   $("product-title").textContent = t(product ? "form_edit_title" : "form_add_title");
   $("f-name").value = product ? product.name : "";
-  $("f-category").value = product ? product.category || "" : "";
+  renderFormCategories(product ? product.category || "" : "");
+  resetNewCategoryBox();
   $("f-producer").value = product ? product.producer_company || "" : "";
   $("f-price").value = product ? product.price : "";
   $("f-upc").value = product ? product.upc || "" : "";
@@ -485,12 +565,52 @@ function openProductForm(product = null) {
   imageInput.value = "";
   showProductImage(editingId);
   productTags.reset();
-  $("product-tags-block").hidden = !!product;   // tags are added via "Receive"
+  $("product-tags-block").hidden = !!product;
   $("dlg-product").showModal();
-  (product ? $("f-name") : $("f-upc")).focus();  // new product: ready for the barcode scanner
+  (product ? $("f-name") : $("f-upc")).focus();
 }
 
-// Barcode scanners type the digits and press Enter: jump to the next field instead of submitting.
+$("btn-toggle-cat").addEventListener("click", () => {
+  const box = $("new-cat-box");
+  box.hidden = !box.hidden;
+  if (!box.hidden) {
+    $("f-new-category").focus();
+  }
+});
+
+function createCategoryFromInput() {
+  const raw = $("f-new-category").value.trim();
+  if (!raw) {
+    $("product-error").textContent = t("err_cat_empty");
+    $("f-new-category").focus();
+    return;
+  }
+  const existing = getAllCategories().find(c => c.toLowerCase() === raw.toLowerCase());
+  if (existing) {
+    renderFormCategories(existing);
+    renderFilterCategories();
+    resetNewCategoryBox();
+    $("product-error").textContent = "";
+    toast(t("err_cat_exists"), true);
+    return;
+  }
+
+  customCategories.push(raw);
+  renderFormCategories(raw);
+  renderFilterCategories();
+  resetNewCategoryBox();
+  $("product-error").textContent = "";
+  toast(t("ok_cat_added", { name: raw }));
+}
+
+$("btn-create-cat").addEventListener("click", createCategoryFromInput);
+$("f-new-category").addEventListener("keydown", e => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    createCategoryFromInput();
+  }
+});
+
 $("f-upc").addEventListener("keydown", e => {
   if (e.key === "Enter") { e.preventDefault(); $("f-name").focus(); }
 });
@@ -508,8 +628,10 @@ productForm.addEventListener("submit", async e => {
   }
 
   const payload = {
-    name: $("f-name").value, category: $("f-category").value,
-    producer_company: $("f-producer").value, price: $("f-price").value,
+    name: $("f-name").value,
+    category: $("f-category").value,
+    producer_company: $("f-producer").value,
+    price: $("f-price").value,
     upc: $("f-upc").value,
   };
 
@@ -611,8 +733,8 @@ $("form-receive").addEventListener("submit", async e => {
 
 /* ---------- link a membership card to a customer account ---------- */
 
-let cardCustomer = null;   // customer chosen in the dialog
-let cardTimer = null;      // polls the card reader while the dialog is open
+let cardCustomer = null;
+let cardTimer = null;
 let cardSearchTimer = null;
 
 function showCardPicked() {
@@ -646,7 +768,6 @@ async function loadCustomers() {
   } catch (err) { $("card-error").textContent = err.message; }
 }
 
-// The ESP32 reader publishes taps to /api/membership/last-card (same as the cart page).
 const readerCard = () =>
   fetch(API + "/membership/last-card", { credentials: "same-origin" }).then(r => r.json());
 
@@ -654,7 +775,7 @@ async function startCardWatch() {
   stopCardWatch();
   let lastScan;
   try { lastScan = (await readerCard()).scan_id; }
-  catch (e) { return; }                      // reader unavailable: the UID can still be typed
+  catch (e) { return; }
 
   cardTimer = setInterval(async () => {
     try {
@@ -750,7 +871,7 @@ $("confirm-delete").addEventListener("click", async () => {
   closeDialog($("dlg-delete"));
 });
 
-/* ---------- dialogs, search, language ---------- */
+/* ---------- dialogs, search, filters, language ---------- */
 
 function closeDialog(dialog) {
   if (dialog.id === "dlg-product") productTags.stop();
@@ -770,16 +891,21 @@ $("btn-receive").addEventListener("click", () => openReceive());
 
 $("search").addEventListener("input", () => {
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => loadProducts().catch(e => toast(e.message, true)), 250);
+  searchTimer = setTimeout(() => renderRows(), 150);
 });
+$("filter-level").addEventListener("change", () => renderRows());
+$("filter-cat").addEventListener("change", () => renderRows());
 
 document.addEventListener("smartstore:languagechange", () => {
+  SmartStore.apply();
   productTags.relabel(); receiveTags.relabel();
   $("product-title").textContent = t(editingId ? "form_edit_title" : "form_add_title");
+  const currentCat = $("f-category").value;
+  renderFilterCategories();
+  renderFormCategories(currentCat);
   showPicked();
   showCardPicked();
-  renderRows($("search").value.trim());
-  if (!$("adm-main").hidden) loadProducts().catch(() => {});
+  renderRows();
 });
 
 /* ---------- start ---------- */
