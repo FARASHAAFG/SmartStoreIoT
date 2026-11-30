@@ -332,6 +332,7 @@
             ble_help_not_found: "Pareto Anywhere doesn't hear {device}. Is the sensor on and near the Pi?",
             ble_help_pareto: "Can't reach Pareto Anywhere on port 3001. Is it running?",
             ble_motion_notification: "Motion detected in the store ({time}).",
+            rp_nav_inventory: "Inventory management", rp_nav_reports: "Reports",
 
             title_cart: "SmartStore | Shopping Cart", cart_eyebrow: "SELF CHECKOUT",
             cart_h1: "Your Shopping Cart",
@@ -519,6 +520,7 @@
             ble_help_not_found: "Pareto Anywhere ne capte pas {device}. Le capteur est-il allumé et près du Pi ?",
             ble_help_pareto: "Impossible de joindre Pareto Anywhere sur le port 3001. Est-il démarré ?",
             ble_motion_notification: "Mouvement détecté dans le magasin ({time}).",
+            rp_nav_inventory: "Gestion de l’inventaire", rp_nav_reports: "Rapports",
 
             title_cart: "SmartStore | Panier", cart_eyebrow: "CAISSE LIBRE-SERVICE",
             cart_h1: "Votre panier",
