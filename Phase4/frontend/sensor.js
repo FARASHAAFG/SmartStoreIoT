@@ -422,6 +422,9 @@ function showBleReadings(data) {
 
 function showBleFooter(data) {
     const footer = document.querySelector("#bleSeen");
+    if (!footer) {
+        return; // the footer line is optional (it can be removed from sensor.html)
+    }
 
     if (data.status === "not_found") {
         SmartStore.setText(footer, "ble_help_not_found", { device: data.device });
