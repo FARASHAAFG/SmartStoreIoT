@@ -539,6 +539,101 @@ def customer_purchase_summary():
         connection.close()
 
 
+@customer_sales.get("/api/customer/report")
+@login_required
+def customer_purchase_report():
+    period, error = _reporting_period()
+    if error:
+        return error
+
+    start_date, end_date = period
+    conditions, parameters = _period_conditions(start_date, end_date, "t.date")
+    conditions.insert(0, "t.user_id = ?")
+    parameters.insert(0, session["user_id"])
+    where_clause = " AND ".join(conditions)
+
+    connection = get_db()
+    try:
+        customer = connection.execute(
+            "SELECT points FROM users WHERE user_id = ?",
+            (session["user_id"],),
+        ).fetchone()
+        if not customer:
+            return _json_error("Please log in to continue.", 401, "login_required")
+
+        summary = connection.execute(
+            f"""
+            SELECT COUNT(*) AS transaction_count,
+                   ROUND(COALESCE(SUM(t.total), 0), 2) AS total_spent,
+                   COALESCE(SUM(t.points_earned), 0) AS points_earned,
+                   ROUND(COALESCE(AVG(t.total), 0), 2) AS average_transaction
+            FROM "transaction" AS t
+            WHERE {where_clause}
+            """,
+            parameters,
+        ).fetchone()
+        item_summary = connection.execute(
+            f"""
+            SELECT COALESCE(SUM(pi.quantity), 0) AS items_purchased
+            FROM purchase_items AS pi
+            JOIN "transaction" AS t ON t.transaction_id = pi.transaction_id
+            WHERE {where_clause}
+            """,
+            parameters,
+        ).fetchone()
+        products = connection.execute(
+            f"""
+            SELECT p.product_id, p.name AS product_name,
+                   SUM(pi.quantity) AS quantity,
+                   COUNT(DISTINCT t.transaction_id) AS transaction_count,
+                   ROUND(SUM(pi.quantity * pi.price), 2) AS subtotal
+            FROM purchase_items AS pi
+            JOIN products AS p ON p.product_id = pi.product_id
+            JOIN "transaction" AS t ON t.transaction_id = pi.transaction_id
+            WHERE {where_clause}
+            GROUP BY p.product_id, p.name
+            ORDER BY subtotal DESC, p.name COLLATE NOCASE
+            """,
+            parameters,
+        ).fetchall()
+        daily = connection.execute(
+            f"""
+            SELECT date(t.date, 'localtime') AS date,
+                   COUNT(*) AS transaction_count,
+                   ROUND(SUM(t.total), 2) AS total_spent,
+                   SUM(t.points_earned) AS points_earned
+            FROM "transaction" AS t
+            WHERE {where_clause}
+            GROUP BY date(t.date, 'localtime')
+            ORDER BY date
+            """,
+            parameters,
+        ).fetchall()
+        transactions = connection.execute(
+            f"""
+            SELECT t.transaction_id, t.date, t.total, t.points_earned
+            FROM "transaction" AS t
+            WHERE {where_clause}
+            ORDER BY t.date DESC, t.transaction_id DESC
+            """,
+            parameters,
+        ).fetchall()
+
+        return jsonify({
+            "period": {"start_date": start_date, "end_date": end_date},
+            "current_points": customer["points"],
+            "summary": {
+                **dict(summary),
+                "items_purchased": item_summary["items_purchased"],
+            },
+            "products": [dict(row) for row in products],
+            "daily": [dict(row) for row in daily],
+            "transactions": [dict(row) for row in transactions],
+        })
+    finally:
+        connection.close()
+
+
 @customer_sales.get("/api/customer/purchase-search")
 @login_required
 def customer_purchase_search():

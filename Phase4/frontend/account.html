@@ -89,6 +89,87 @@
             </div>
         </section>
 
+        <section id="customer-report" class="account-history customer-report">
+            <div class="account-section-heading">
+                <div>
+                    <h2 data-i18n="customer_report_title">My Purchase Report</h2>
+                    <p data-i18n="customer_report_sub">A summary of your spending, purchases, and loyalty points.</p>
+                </div>
+                <div class="customer-report-actions" id="customer-report-actions">
+                    <button type="button" id="customer-report-csv" class="checkout-secondary" disabled data-i18n="report_export_csv">
+                        Export CSV
+                    </button>
+                    <button type="button" id="customer-report-pdf" class="transaction-details-btn" disabled data-i18n="report_export_pdf">
+                        Save as PDF
+                    </button>
+                </div>
+            </div>
+            <p id="customer-report-period" class="customer-report-period"></p>
+            <p id="customer-report-message" class="history-message" data-i18n="customer_report_loading">
+                Generating your report...
+            </p>
+            <div id="customer-report-content" hidden>
+                <div id="customer-report-summary" class="customer-report-summary"></div>
+
+                <h3 data-i18n="report_products_title">Purchases by item</h3>
+                <br>
+                <div class="customer-report-table-wrap">
+                    <table class="customer-report-table">
+                        <thead>
+                            <tr>
+                                <th data-i18n="item_name">Item</th>
+                                <th data-i18n="report_quantity">Quantity</th>
+                                <th data-i18n="report_transactions">Transactions</th>
+                                <th data-i18n="subtotal">Subtotal</th>
+                            </tr>
+                        </thead>
+                        <tbody id="customer-report-products"></tbody>
+                    </table>
+                    <p id="customer-report-products-empty" class="history-message" hidden data-i18n="customer_report_no_items">
+                        No items were purchased during this period.
+                    </p>
+                </div>
+
+                <h3 data-i18n="report_daily_title">Daily activity</h3>
+                <br>
+                <div class="customer-report-table-wrap">
+                    <table class="customer-report-table">
+                        <thead>
+                            <tr>
+                                <th data-i18n="report_date">Date</th>
+                                <th data-i18n="report_transactions">Transactions</th>
+                                <th data-i18n="report_spent">Total spent</th>
+                                <th data-i18n="report_points_earned">Points earned</th>
+                            </tr>
+                        </thead>
+                        <tbody id="customer-report-daily"></tbody>
+                    </table>
+                    <p id="customer-report-daily-empty" class="history-message" hidden data-i18n="customer_report_no_transactions">
+                        No transactions during this period.
+                    </p>
+                </div>
+
+                <h3 data-i18n="report_transactions_title">Transactions</h3>
+                <br>
+                <div class="customer-report-table-wrap">
+                    <table class="customer-report-table">
+                        <thead>
+                            <tr>
+                                <th data-i18n="report_date">Date</th>
+                                <th data-i18n="tx_details">Transaction</th>
+                                <th data-i18n="report_spent">Total spent</th>
+                                <th data-i18n="report_points_earned">Points earned</th>
+                            </tr>
+                        </thead>
+                        <tbody id="customer-report-transactions"></tbody>
+                    </table>
+                    <p id="customer-report-transactions-empty" class="history-message" hidden data-i18n="customer_report_no_transactions">
+                        No transactions during this period.
+                    </p>
+                </div>
+            </div>
+        </section>
+
         <section class="account-history">
 
             <div class="account-section-heading">
@@ -105,8 +186,8 @@
                         <span data-i18n="period_to">To</span>
                         <input id="period-end" type="date">
                     </label>
-                    <button type="submit" class="transaction-details-btn" data-i18n="apply_period">
-                        Apply
+                    <button type="submit" class="transaction-details-btn" data-i18n="generate_report">
+                        Generate Report
                     </button>
                 </form>
             </div>

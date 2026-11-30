@@ -1,5 +1,6 @@
 const API_URL = "/api";
 let spendingSeries = [];
+let customerReportData = null;
 
 // Shared language helpers (i18n.js)
 const { setText, setRaw, setMoney, setDate, showError, makeError, fromResponse } = SmartStore;
@@ -7,6 +8,7 @@ const { setText, setRaw, setMoney, setDate, showError, makeError, fromResponse }
 document.addEventListener("DOMContentLoaded", () => {
     document.addEventListener("smartstore:languagechange", () => {
         if (spendingSeries.length) renderSpendingChart(spendingSeries);
+        if (customerReportData) renderCustomerReport(customerReportData);
     });
 
     const loginForm = document.getElementById("login-form");
@@ -41,6 +43,19 @@ document.addEventListener("DOMContentLoaded", () => {
         periodForm.addEventListener("submit", event => {
             event.preventDefault();
             loadReportingPeriod();
+        });
+    }
+
+    const reportCsvButton = document.getElementById("customer-report-csv");
+    const reportPdfButton = document.getElementById("customer-report-pdf");
+    if (reportCsvButton) {
+        reportCsvButton.addEventListener("click", exportCustomerReportCsv);
+    }
+    if (reportPdfButton) {
+        reportPdfButton.addEventListener("click", () => {
+            if (!customerReportData) return;
+            document.body.classList.add("customer-report-print");
+            window.print();
         });
     }
 
@@ -314,7 +329,11 @@ function reportingPeriodQuery() {
 
 // LOAD RECEIPTS AND SPENDING FOR THE SELECTED PERIOD
 async function loadReportingPeriod() {
-    await Promise.all([loadTransactions(), loadPurchaseSummary()]);
+    await Promise.all([
+        loadTransactions(),
+        loadPurchaseSummary(),
+        loadCustomerReport()
+    ]);
 }
 
 
@@ -342,6 +361,255 @@ async function loadPurchaseSummary() {
         showFailure(error, "err_load_summary");
     }
 }
+
+
+async function loadCustomerReport() {
+    const message = document.getElementById("customer-report-message");
+    const content = document.getElementById("customer-report-content");
+    const csvButton = document.getElementById("customer-report-csv");
+    const pdfButton = document.getElementById("customer-report-pdf");
+
+    message.hidden = false;
+    setText(message, "customer_report_loading");
+    content.hidden = true;
+    csvButton.disabled = true;
+    pdfButton.disabled = true;
+
+    try {
+        const response = await fetch(
+            `${API_URL}/customer/report${reportingPeriodQuery()}`,
+            { credentials: "same-origin" }
+        );
+
+        if (response.status === 401) {
+            window.location.href = "login.html";
+            return;
+        }
+
+        const data = await response.json();
+        if (!response.ok) {
+            throw fromResponse(data, "err_load_customer_report");
+        }
+
+        customerReportData = data;
+        renderCustomerReport(data);
+        csvButton.disabled = false;
+        pdfButton.disabled = false;
+    } catch (error) {
+        customerReportData = null;
+        showError(message, error, "err_load_customer_report");
+    }
+}
+
+
+function reportDateLabel(value) {
+    const date = new Date(`${value}T12:00:00`);
+    return date.toLocaleDateString(
+        SmartStore.lang === "fr" ? "fr-CA" : "en-CA",
+        { year: "numeric", month: "short", day: "numeric" }
+    );
+}
+
+
+function customerReportPeriodText(period = {}) {
+    let periodText = SmartStore.t("report_period_all");
+    if (period.start_date && period.end_date) {
+        periodText = SmartStore.t("report_period_range", {
+            from: reportDateLabel(period.start_date),
+            to: reportDateLabel(period.end_date)
+        });
+    } else if (period.start_date) {
+        periodText = SmartStore.t("report_period_from", {
+            date: reportDateLabel(period.start_date)
+        });
+    } else if (period.end_date) {
+        periodText = SmartStore.t("report_period_to", {
+            date: reportDateLabel(period.end_date)
+        });
+    }
+    return periodText;
+}
+
+
+function renderCustomerReport(report) {
+    const period = report.period || {};
+
+    setText(document.getElementById("customer-report-period"), "report_period_label", {
+        period: customerReportPeriodText(period)
+    });
+    setText(document.getElementById("customer-report-message"), "report_generated_on", {
+        when: new Date().toLocaleString(SmartStore.lang === "fr" ? "fr-CA" : "en-CA")
+    });
+    document.getElementById("customer-report-message").hidden = false;
+    document.getElementById("customer-report-content").hidden = false;
+
+    const summary = report.summary || {};
+    const summaryFields = [
+        ["report_spent", summary.total_spent, true],
+        ["report_transactions", summary.transaction_count, false],
+        ["report_points_earned", summary.points_earned, false],
+        ["report_points_balance", report.current_points, false],
+        ["report_average_transaction", summary.average_transaction, true],
+        ["report_items_purchased", summary.items_purchased, false]
+    ];
+    const summaryContainer = document.getElementById("customer-report-summary");
+    summaryContainer.replaceChildren();
+    summaryFields.forEach(([labelKey, value, isMoney]) => {
+        const card = document.createElement("div");
+        card.className = "customer-report-stat";
+
+        const label = document.createElement("span");
+        setText(label, labelKey);
+        const amount = document.createElement("strong");
+        if (isMoney) {
+            setMoney(amount, value || 0);
+        } else {
+            amount.textContent = Number(value || 0).toLocaleString(
+                SmartStore.lang === "fr" ? "fr-CA" : "en-CA"
+            );
+        }
+        card.append(label, amount);
+        summaryContainer.appendChild(card);
+    });
+
+    const productsBody = document.getElementById("customer-report-products");
+    productsBody.replaceChildren();
+    (report.products || []).forEach(product => {
+        const row = document.createElement("tr");
+        const name = document.createElement("td");
+        name.textContent = product.product_name;
+        const quantity = document.createElement("td");
+        quantity.textContent = Number(product.quantity).toLocaleString(
+            SmartStore.lang === "fr" ? "fr-CA" : "en-CA"
+        );
+        const transactionCount = document.createElement("td");
+        transactionCount.textContent = Number(product.transaction_count).toLocaleString(
+            SmartStore.lang === "fr" ? "fr-CA" : "en-CA"
+        );
+        const subtotal = document.createElement("td");
+        setMoney(subtotal, product.subtotal);
+        row.append(name, quantity, transactionCount, subtotal);
+        productsBody.appendChild(row);
+    });
+    document.getElementById("customer-report-products-empty").hidden =
+        Boolean((report.products || []).length);
+
+    const dailyBody = document.getElementById("customer-report-daily");
+    dailyBody.replaceChildren();
+    (report.daily || []).forEach(day => {
+        const row = document.createElement("tr");
+        const date = document.createElement("td");
+        date.textContent = reportDateLabel(day.date);
+        const transactions = document.createElement("td");
+        transactions.textContent = Number(day.transaction_count).toLocaleString(
+            SmartStore.lang === "fr" ? "fr-CA" : "en-CA"
+        );
+        const spent = document.createElement("td");
+        setMoney(spent, day.total_spent);
+        const points = document.createElement("td");
+        points.textContent = Number(day.points_earned).toLocaleString(
+            SmartStore.lang === "fr" ? "fr-CA" : "en-CA"
+        );
+        row.append(date, transactions, spent, points);
+        dailyBody.appendChild(row);
+    });
+    document.getElementById("customer-report-daily-empty").hidden =
+        Boolean((report.daily || []).length);
+
+    const transactionsBody = document.getElementById("customer-report-transactions");
+    transactionsBody.replaceChildren();
+    (report.transactions || []).forEach(transaction => {
+        const row = document.createElement("tr");
+        const date = document.createElement("td");
+        setDate(date, transaction.date);
+        const id = document.createElement("td");
+        setText(id, "tx_title", { id: transaction.transaction_id });
+        const total = document.createElement("td");
+        setMoney(total, transaction.total);
+        const points = document.createElement("td");
+        points.textContent = Number(transaction.points_earned).toLocaleString(
+            SmartStore.lang === "fr" ? "fr-CA" : "en-CA"
+        );
+        row.append(date, id, total, points);
+        transactionsBody.appendChild(row);
+    });
+    document.getElementById("customer-report-transactions-empty").hidden =
+        Boolean((report.transactions || []).length);
+}
+
+
+function exportCustomerReportCsv() {
+    const report = customerReportData;
+    if (!report) return;
+
+    const t = SmartStore.t;
+    const rows = [
+        [t("customer_report_title")],
+        [t("report_period_label", { period: customerReportPeriodText(report.period) })],
+        [t("report_generated_on", {
+            when: new Date().toLocaleString(SmartStore.lang === "fr" ? "fr-CA" : "en-CA")
+        })],
+        [],
+        [t("report_spent"), report.summary.total_spent],
+        [t("report_transactions"), report.summary.transaction_count],
+        [t("report_points_earned"), report.summary.points_earned],
+        [t("report_points_balance"), report.current_points],
+        [t("report_average_transaction"), report.summary.average_transaction],
+        [t("report_items_purchased"), report.summary.items_purchased],
+        [],
+        [t("report_products_title")],
+        [t("item_name"), t("report_quantity"), t("report_transactions"), t("subtotal")],
+        ...(report.products || []).map(product => [
+            product.product_name,
+            product.quantity,
+            product.transaction_count,
+            Number(product.subtotal).toFixed(2)
+        ]),
+        [],
+        [t("report_daily_title")],
+        [t("report_date"), t("report_transactions"), t("report_spent"), t("report_points_earned")],
+        ...(report.daily || []).map(day => [
+            day.date,
+            day.transaction_count,
+            Number(day.total_spent).toFixed(2),
+            day.points_earned
+        ]),
+        [],
+        [t("report_transactions_title")],
+        [t("report_date"), t("tx_details"), t("report_spent"), t("report_points_earned")],
+        ...(report.transactions || []).map(transaction => [
+            transaction.date,
+            transaction.transaction_id,
+            Number(transaction.total).toFixed(2),
+            transaction.points_earned
+        ])
+    ];
+    const csvCell = value => {
+        let text = String(value ?? "");
+        if (typeof value === "string" && /^[=+@\t\r]/.test(text)) {
+            text = "'" + text;
+        }
+        return `"${text.replace(/"/g, '""')}"`;
+    };
+    const csv = "\ufeff" + rows.map(row => row.map(csvCell).join(",")).join("\r\n");
+    const blobUrl = URL.createObjectURL(new Blob([csv], {
+        type: "text/csv;charset=utf-8"
+    }));
+    const link = document.createElement("a");
+    const { start_date: start, end_date: end } = report.period;
+    const range = start && end ? `${start}_${end}` : start ? `from-${start}` : end ? `through-${end}` : "all-time";
+    link.href = blobUrl;
+    link.download = `customer-purchase-report-${range}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+}
+
+
+window.addEventListener("afterprint", () => {
+    document.body.classList.remove("customer-report-print");
+});
 
 
 // LOAD TRANSACTION HISTORY
